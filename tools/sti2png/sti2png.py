@@ -36,6 +36,12 @@ COMPRESS_RUN_MASK = 0x7F
 # ---------------------------------------------------------------- decoding
 
 def parse_header(data):
+    """Parse a 64-byte STCI file header.
+
+    Inputs:  data - full file bytes (or at least the first 64 bytes)
+    Outputs: dict with orig/stored/transp/flags/width/height/ncols/nsub;
+             raises ValueError if the magic is not 'STCI'
+    """
     if data[:4] != STCI_ID:
         raise ValueError('not an STCI file')
     orig, stored, transp, flags = struct.unpack('<IIII', data[4:20])
@@ -47,21 +53,37 @@ def parse_header(data):
 
 
 def decode_sub_rowbased(stream, w, h):
-    """Row-based ETRLE (engine semantics): tokens until the 0 row terminator;
-    the terminator is always consumed, even when literals fill the row exactly.
-    Returns flat bytearray of palette indices (len w*h)."""
+    """Decode one row-based ETRLE stream (engine semantics,
+    sgp/vobject_blitters.cpp): tokens until the 0 row terminator; the
+    terminator is always consumed, even when literals fill the row exactly.
+
+    Inputs:  stream - compressed bytes for one sub-image
+             w, h   - sub-image width/height in pixels
+    Outputs: flat bytearray of palette indices, length w*h (zeros where the
+             stream ended early)
+    """
     out = bytearray(w * h)
     pos = 0
     for row in range(h):
         col = 0
+        # Token loop mirrors BltETRLESubImage: three cases, and the row is
+        # terminated by a 0 byte that must ALWAYS be consumed — including when
+        # literals filled the row exactly. Exiting early on col>=w instead
+        # leaves the 0 in the stream, and the next row then reads it as its
+        # own terminator: sprite rows come out blank/garbled (the exact
+        # "torn rows" bug this decoder was written to avoid).
         while pos < len(stream):
             token = stream[pos]
             pos += 1
             if token == 0:
-                break
+                break  # end-of-row terminator; consumed, never plotted
             if token & COMPRESS_TRANSPARENT:
+                # High bit set: transparent run of (token & 0x7F) pixels with
+                # NO color bytes following — just advance the column.
                 col += token & COMPRESS_RUN_MASK
                 continue
+            # High bit clear: token is a literal count (1..127); that many
+            # raw palette indices follow in the stream.
             for i in range(token):
                 if col + i < w and pos + i < len(stream):
                     out[row * w + col + i] = stream[pos + i]
@@ -71,6 +93,12 @@ def decode_sub_rowbased(stream, w, h):
 
 
 def decode_rgb565(data, width, height):
+    """Decode a 16-bit RGB565 STI payload (no compression, no transparency).
+
+    Inputs:  data   - raw pixel bytes starting at the first pixel
+             width, height - image dimensions in pixels
+    Outputs: PIL Image in RGB mode
+    """
     n = width * height
     vals = struct.unpack('<{}H'.format(n), data[:n * 2])
     img = Image.new('RGB', (width, height))
@@ -79,7 +107,13 @@ def decode_rgb565(data, width, height):
 
 
 def decode_sti_bytes(data):
-    """Return (canvas RGBA, [(ox, oy, sub RGBA)], hdr)."""
+    """Decode a whole STI file (indexed ETRLE/zlib/raw or 16-bit RGB565).
+
+    Inputs:  data - complete .sti file bytes
+    Outputs: (canvas, subs, hdr) where canvas is the composited RGBA image,
+             subs is a list of (offset_x, offset_y, sub_image) per sub-image,
+             and hdr is the parse_header dict
+    """
     hdr = parse_header(data)
     width, height, flags = hdr['width'], hdr['height'], hdr['flags']
 
@@ -97,6 +131,11 @@ def decode_sti_bytes(data):
     transp = hdr['transp']
 
     if flags & STCI_ETRLE and hdr['nsub'] > 0:
+        # Multi-sub-image file: the 16-byte sub-object table sits directly
+        # after the palette, then the pixel data. Each sub-image has its OWN
+        # compressed segment at (table_end + uiDataOffset, length uiDataLength)
+        # — decoding the whole canvas as one stream desyncs after the first
+        # segment. Compositing respects each sub's (ox, oy) placement.
         canvas = Image.new('RGBA', (width, height), (0, 0, 0, 0))
         subs = []
         table = hdr['nsub'] * 16
@@ -123,13 +162,23 @@ def decode_sti_bytes(data):
 # ---------------------------------------------------------------- encoding
 
 def etrle_compress(pixels, width, height, transp=0):
-    """Row-based ETRLE encoder matching the format spec (and the engine's
-    row-consuming decoder): each row is a sequence of runs bounded to 127,
-    terminated by a 0 byte. Runs never straddle row boundaries."""
+    """Row-based ETRLE encoder matching the format spec and the engine's
+    row-consuming decoder: each row is a sequence of runs bounded to 127,
+    terminated by a 0 byte. Runs never straddle row boundaries.
+
+    Inputs:  pixels - flat row-major bytearray/list of palette indices
+             width, height - image dimensions in pixels
+             transp - palette index treated as transparent
+    Outputs: bytes - the compressed ETRLE stream
+    """
     out = bytearray()
     for row in range(height):
         base = row * width
         i = 0
+        # Per row: emit runs of identical-kind pixels (transparent vs literal),
+        # each bounded to 127 by the 7-bit control field, then the 0 row
+        # terminator. Runs never straddle rows so the engine's row-consuming
+        # decoder stays in sync.
         while i < width:
             if pixels[base + i] == transp:
                 run = 0
@@ -151,8 +200,14 @@ def etrle_compress(pixels, width, height, transp=0):
 
 
 def rgba_to_indices(sub_rgba, palette_rgb, transp=0):
-    """Recover palette indices from RGBA pixels via exact RGB match
-    (decode/encode are palette-exact, so this is lossless)."""
+    """Recover palette indices from decoded RGBA pixels via exact RGB match
+    (decode/encode are palette-exact, so this is lossless).
+
+    Inputs:  sub_rgba   - PIL RGBA image of one sub-image
+             palette_rgb - list of 256 (r, g, b) tuples
+             transp     - index used for fully transparent pixels
+    Outputs: bytearray of palette indices, length width*height
+    """
     lut = {}
     for i, c in enumerate(palette_rgb):
         lut.setdefault(c, i)
@@ -165,6 +220,11 @@ def rgba_to_indices(sub_rgba, palette_rgb, transp=0):
 # ---------------------------------------------------------------- workers
 
 def convert_one(job):
+    """Worker: convert one STI file to PNG(s).
+
+    Inputs:  job - (src path, dst path without extension, want_canvas flag)
+    Outputs: (src, success bool, message) tuple for reporting
+    """
     src, dst, want_canvas = job
     try:
         data = Path(src).read_bytes()
@@ -187,8 +247,14 @@ def convert_one(job):
 
 
 def verify_one(job):
-    """Round-trip: decode original -> recover indices -> recompress (ETRLE)
-    -> decode again -> require identical pixels."""
+    """Worker: round-trip verify one STI file losslessly.
+
+    Decodes the original, recovers palette indices, recompresses (ETRLE),
+    decodes again, and requires pixel-identical output.
+
+    Inputs:  job - (src path,)
+    Outputs: (src, success bool, message) tuple for reporting
+    """
     src, = job
     try:
         data = Path(src).read_bytes()
@@ -214,6 +280,12 @@ def verify_one(job):
 # ---------------------------------------------------------------- driver
 
 def collect_files(indir):
+    """Find all *.sti/*.STI under a directory, de-duplicated for
+    case-insensitive filesystems.
+
+    Inputs:  indir - root Path to scan recursively
+    Outputs: list of Path, sorted
+    """
     seen = set()
     out = []
     for pat in ('*.sti', '*.STI'):
@@ -275,6 +347,12 @@ def main():
 
 
 def report(results, label):
+    """Print pass/fail summary for worker results.
+
+    Inputs:  results - list of (path, success bool, message)
+             label   - section title to print
+    Outputs: none (prints to stdout; first 20 failures listed)
+    """
     ok = sum(1 for _, good, _ in results if good)
     bad = [(p, m) for p, good, m in results if not good]
     print(f'{label}: {ok}/{len(results)}')
