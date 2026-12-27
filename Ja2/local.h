@@ -68,7 +68,8 @@ typedef enum
 	_1920x1200	= 22,
 	_2560x1440	= 23,
 	_2560x1600	= 24,
-	_CustomRes	= 25,
+	_3840x2160	= 25,
+	_CustomRes	= 26,
 } SCREEN_RESOLUTION;
 
 extern BOOLEAN fDisplayOverheadMap;

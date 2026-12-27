@@ -1172,6 +1172,10 @@ void GetRuntimeSettings( )
 			iResX = 2560;
 			iResY = 1600;
 			break;
+		case _3840x2160:
+			iResX = 3840;
+			iResY = 2160;
+			break;
 		case _CustomRes:
 			iResX = max( (int)oProps.getIntProperty(L"Ja2 Settings", L"CUSTOM_SCREEN_RESOLUTION_X", -1), 640 );
 			iResY = max( (int)oProps.getIntProperty(L"Ja2 Settings", L"CUSTOM_SCREEN_RESOLUTION_Y", -1), 480 );
