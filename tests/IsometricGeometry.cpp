@@ -60,6 +60,10 @@ INT16 gsVIEWPORT_END_X = 0;
 INT16 gsVIEWPORT_END_Y = 0;
 INT16 gsRenderCenterX = 0;
 INT16 gsRenderCenterY = 0;
+// Tactical roof/ground level read by GetMouseWorldCoords (Isometric Utils.cpp;
+// real home: Tactical/Interface.cpp). Ground level keeps the mouse math
+// exercising its default path.
+INT16 gsInterfaceLevel = 0;
 INT16 gCenterWorldX = 0;
 INT16 gCenterWorldY = 0;
 INT16 gsTLX = 0;

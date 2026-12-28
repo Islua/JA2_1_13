@@ -37,8 +37,11 @@ INT32 gp10PointArialBold = 0;
 // the heavy sgp headers are deliberately not included here).
 // Width results in this file follow from CHAR_PX * character count.
 // ---------------------------------------------------------------------------
-static const INT32 CHAR_PX = 10;
-static const UINT16 FONT_PX = 20;
+// Mutable so the ScaledFontMetrics4x suite below can resize the stub font
+// (4K plan P3 prep); the defaults are the 1x metrics the rest of the file
+// assumes.
+static INT32 CHAR_PX = 10;
+static UINT16 FONT_PX = 20;
 
 UINT16 WFGetFontHeight(INT32)
 {
@@ -260,6 +263,76 @@ TEST(LineWrapSingleChar, JoinsBackToInput)
 	auto lines = wrap(head);
 	EXPECT_FALSE(lines.empty());
 	EXPECT_EQ(join(lines, L""), input);
+}
+
+//=============================================================================
+// 4x-scaled font metrics (4K plan P3 prep): pins that the wrap algorithm is
+// purely metric-driven — at 4x char/font sizes the line breaks and vertical
+// totals scale proportionally, i.e. once uiScale scales lfHeight the layout
+// follows without further changes. Restores the 1x metrics afterwards.
+//=============================================================================
+
+namespace
+{
+	class ScaledFontMetrics4x : public ::testing::Test
+	{
+	protected:
+		void SetUp() override { CHAR_PX *= 4; FONT_PX *= 4; }
+		void TearDown() override { CHAR_PX /= 4; FONT_PX /= 4; }
+	};
+}
+
+TEST_F(ScaledFontMetrics4x, WordBreaksScaleProportionallyWithFontMetrics)
+{
+	// "ab cd" wraps into "ab"/"cd" at 1x metrics with width 45; the
+	// identical split must appear at 4x metrics with width 4*45.
+	CHAR16 input[64];
+	wcscpy(input, L"ab cd");
+	UINT16 widerThenWidth = 1000;
+	WRAPPED_STRING* head = LineWrap(0, 4 * 45, &widerThenWidth, input);
+	auto lines = wrap(head);
+	ASSERT_EQ(lines.size(), 2u);
+	EXPECT_EQ(lines[0], std::wstring(L"ab"));
+	EXPECT_EQ(lines[1], std::wstring(L"cd"));
+}
+
+TEST_F(ScaledFontMetrics4x, CharactersPerLineShrinkWithLargerFont)
+{
+	// A 120px column holds exactly one 3-char word per line at 4x metrics
+	// ("aaa" = 3*40), versus 12 chars at 1x.
+	CHAR16 input[64];
+	wcscpy(input, L"aaa bbb ccc");
+	UINT16 widerThenWidth = 1000;
+	WRAPPED_STRING* head = LineWrap(0, 120, &widerThenWidth, input);
+	auto lines = wrap(head);
+	ASSERT_EQ(lines.size(), 3u);
+	EXPECT_EQ(lines[0], std::wstring(L"aaa"));
+	EXPECT_EQ(lines[1], std::wstring(L"bbb"));
+	EXPECT_EQ(lines[2], std::wstring(L"ccc"));
+}
+
+TEST_F(ScaledFontMetrics4x, VerticalTotalsScaleWithFontHeight)
+{
+	// 3 wrapped lines * (4x font height + gap 5).
+	UINT16 total = DisplayWrappedString(0, 0, 120, 5, 0, 0, L"aaa bbb ccc", 0, FALSE, 0);
+	EXPECT_EQ(total, 3u * (FONT_PX + 5));
+}
+
+TEST_F(ScaledFontMetrics4x, JoinReconstructsOriginalAt4x)
+{
+	// Property: space-joined lines reproduce the input wording at 4x too.
+	const std::wstring input = L"the quick brown fox jumps";
+	CHAR16 buffer[64];
+	wcscpy(buffer, input.c_str());
+	UINT16 widerThenWidth = 1000;
+	WRAPPED_STRING* head = LineWrap(0, 4 * 55, &widerThenWidth, buffer);
+	auto lines = wrap(head);
+	ASSERT_FALSE(lines.empty());
+	for (const auto& line : lines)
+	{
+		EXPECT_LE(static_cast<int>(line.length()) * CHAR_PX, 4 * 55 + static_cast<int>(CHAR_PX) - 1);
+	}
+	EXPECT_EQ(join(lines, L" "), input);
 }
 
 //=============================================================================

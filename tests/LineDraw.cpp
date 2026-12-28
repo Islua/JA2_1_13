@@ -406,6 +406,140 @@ TEST_F(RegionFixture, Clip2DLineMissesRegionEntirelyEndpointsUnclamped)
     EXPECT_EQ(x1, 15);
 }
 
+//=============================================================================
+// 4K-range pins (4K plan): these routines carry every UI primitive's
+// coordinates at 3840x2160 before the P1/P3 canvas migration lands. The
+// clip-only checks run against a full 4K clip region without touching a
+// buffer; two raster checks drive a real 16.6 MB 4K canvas the size the
+// engine allocates at SCREEN_WIDTH x SCREEN_HEIGHT.
+//=============================================================================
+
+namespace
+{
+    constexpr int k4KWidth  = 3840;
+    constexpr int k4KHeight = 2160;
+    constexpr int k4KPitch  = k4KWidth * 2; // bytes per row @ 16 bpp
+
+    // Installs the full-4K clip region; restores the 16x16 test default.
+    class Clip4KFixture : public ::testing::Test
+    {
+    protected:
+        void SetUp() override
+        {
+            SetClippingRegionAndImageWidth(k4KPitch, 0, 0, k4KWidth, k4KHeight);
+        }
+        void TearDown() override
+        {
+            SetClippingRegionAndImageWidth(kPixW * 2, 0, 0, kPixW, kPixH);
+        }
+    };
+
+    // Owns a zeroed 3840x2160x2 framebuffer (~16.6 MB).
+    class Canvas4K
+    {
+    public:
+        Canvas4K() : mPixels(std::vector<UINT8>(static_cast<size_t>(k4KPitch) * k4KHeight, 0))
+        {
+            SetClippingRegionAndImageWidth(k4KPitch, 0, 0, k4KWidth, k4KHeight);
+        }
+        ~Canvas4K()
+        {
+            SetClippingRegionAndImageWidth(kPixW * 2, 0, 0, kPixW, kPixH);
+        }
+
+        UINT8 *Data() { return mPixels.data(); }
+
+        UINT16 Pixel(int x, int y) const
+        {
+            const UINT8 *p = &mPixels[static_cast<size_t>(y) * k4KPitch + x * 2];
+            return static_cast<UINT16>(p[0] | (p[1] << 8));
+        }
+
+    private:
+        std::vector<UINT8> mPixels;
+    };
+}
+
+TEST_F(Clip4KFixture, ImageWidthAndClipStoredAt4K)
+{
+    EXPECT_EQ(giImageWidth, k4KPitch); // 7680 must survive INT storage
+    EXPECT_EQ(giClipXMax, k4KWidth - 1);
+    EXPECT_EQ(giClipYMax, k4KHeight - 1);
+}
+
+TEST_F(Clip4KFixture, ClipPointEdgesAreInclusiveAt4K)
+{
+    EXPECT_TRUE(ClipPoint(0, 0));
+    EXPECT_TRUE(ClipPoint(k4KWidth - 1, k4KHeight - 1));
+    EXPECT_FALSE(ClipPoint(k4KWidth, 0));
+    EXPECT_FALSE(ClipPoint(0, k4KHeight));
+}
+
+TEST_F(Clip4KFixture, Clip2DKeepsFullViewportDiagonalUnclamped)
+{
+    int x0 = 0, y0 = 0, x1 = k4KWidth - 1, y1 = k4KHeight - 1;
+    EXPECT_TRUE(Clip2D(&x0, &y0, &x1, &y1));
+    EXPECT_EQ(x0, 0);
+    EXPECT_EQ(y0, 0);
+    EXPECT_EQ(x1, k4KWidth - 1);
+    EXPECT_EQ(y1, k4KHeight - 1);
+}
+
+TEST_F(Clip4KFixture, Clip2DClipsOversizedDiagonalToViewportEnds)
+{
+    // Overshoot beyond both corners: the visible segment must clamp inside
+    // the 4K region.
+    int x0 = -100, y0 = -100, x1 = k4KWidth + 100, y1 = k4KHeight + 100;
+    EXPECT_TRUE(Clip2D(&x0, &y0, &x1, &y1));
+    EXPECT_GE(x0, 0);
+    EXPECT_GE(y0, 0);
+    EXPECT_LE(x1, k4KWidth - 1);
+    EXPECT_LE(y1, k4KHeight - 1);
+}
+
+TEST_F(Clip4KFixture, Clip2DPreservesSlopeOn45DegreeOvershoot)
+{
+    // A true 45-degree line (dx == dy) clipped at the region edges keeps
+    // dx == dy: one FLOAT intersection range feeds both axes.
+    int x0 = -500, y0 = -500, x1 = 2700, y1 = 2700;
+    EXPECT_TRUE(Clip2D(&x0, &y0, &x1, &y1));
+    EXPECT_EQ(x0, y0);
+    EXPECT_EQ(x1, y1);
+    EXPECT_EQ((x1 - x0), (y1 - y0));
+}
+
+TEST_F(Clip4KFixture, CliptHandles4KScaleDeltas)
+{
+    // t = 1920/3840 = 0.5 at full-viewport scale.
+    FLOAT tE = 0.0f, tL = 1.0f;
+    EXPECT_TRUE(Clipt(k4KWidth, 1920, &tE, &tL));
+    EXPECT_FLOAT_EQ(tE, 0.5f);
+}
+
+TEST(LineDraw4K, FullViewportHorizontalLineCoversEveryPixel)
+{
+    Canvas4K c;
+    LineDraw(TRUE, 0, 1080, k4KWidth - 1, 1080, kColor, c.Data());
+    EXPECT_EQ(c.Pixel(0, 1080), kColor);
+    EXPECT_EQ(c.Pixel(1920, 1080), kColor);
+    EXPECT_EQ(c.Pixel(k4KWidth - 1, 1080), kColor);
+    // Adjacent rows must stay clear.
+    EXPECT_EQ(c.Pixel(1920, 1079), 0);
+    EXPECT_EQ(c.Pixel(1920, 1081), 0);
+}
+
+TEST(LineDraw4K, FullViewportRectangleOutlineHitsAllFourCorners)
+{
+    Canvas4K c;
+    RectangleDraw(TRUE, 0, 0, k4KWidth - 1, k4KHeight - 1, kColor, c.Data());
+    EXPECT_EQ(c.Pixel(0, 0), kColor);
+    EXPECT_EQ(c.Pixel(k4KWidth - 1, 0), kColor);
+    EXPECT_EQ(c.Pixel(0, k4KHeight - 1), kColor);
+    EXPECT_EQ(c.Pixel(k4KWidth - 1, k4KHeight - 1), kColor);
+    // Interior untouched.
+    EXPECT_EQ(c.Pixel(1920, 1080), 0);
+}
+
 TEST(LineDrawNoClip, UnclippedDrawAgreesWithClippedForInsideLines)
 {
     // The fClip==FALSE contract: same raster, no region check. In-region

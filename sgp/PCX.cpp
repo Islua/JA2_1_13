@@ -94,6 +94,15 @@ PcxObject *LoadPcx(STR8 pFilename)
 	return NULL;
 	}
 
+	// A PCX must at least carry the 128-byte header plus the 768-byte VGA
+	// palette; smaller files would underflow the buffer-size arithmetic
+	// below into a huge allocation.
+	if (uiFileSize <= sizeof(PcxHeader) + 768)
+	{
+		FileClose(hFileHandle);
+		return NULL;
+	}
+
 	// Create enw pCX object
 	pCurrentPcxObject = (PcxObject *) MemAlloc( sizeof( PcxObject ) );
 

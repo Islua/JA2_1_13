@@ -40,9 +40,38 @@ Status legend: `[ ]` not started · `[~]` in progress · `[x]` done.
 > size the runtime always rendered; affects ddraw.ini window sync + Options label), and
 > the 8 previously-unsized presets now sync ddraw.ini correctly. Line citations in this
 > plan were re-synced after the refactor shrank sgp.cpp (ApplyScreenResolution :1455,
-> iScreenWidthOffset :1492, iScreenMode :1670). Test state: 513/513 headless; all four
+> iScreenWidthOffset :1492, iScreenMode :1670). Test state: headless suite green
+> (525/525 after the 4K test-extension pass below; was 513 before); all four
 > executables build; startup smoke OK. **Manual spike still pending:** launch at
 > `SCREEN_RESOLUTION=25` and eyeball menu/laptop/tactical letterboxing (see P0).
+>
+> **Third pass (2026-12-28):** render-pipeline walk (frame loop, present path, asset ingest)
+> re-verified against current code. Four new findings folded into the phases below:
+> 1. **`RENDER_SCALE` has no in-tree scaling primitive.** Presentation is strictly 1:1:
+>    `IDirectDrawSurface2_SGPBltFast` (`sgp/DirectDraw Calls.h:89`) is a macro picking DDraw
+>    `BltFast` or — under `gfDontUseDDBlits` — the software fallback
+>    `BltFastDDSurfaceUsingSoftware`; DDraw stretch `Blt` is not nearest-neighbour, so the
+>    hardware path would reintroduce the blur. Target A must be specced against the two real
+>    hooks (cnc-ddraw window scaler vs. in-tree software NN blit) — see the P1 Target A item.
+> 2. **Second input/chrome choke point: cursor compositing.** It bypasses `sgp/input.cpp` —
+>    `GameLoop` takes its own `GetCursorPos`/`ScreenToClient` (`Ja2/gameloop.cpp:233-239`),
+>    and `RefreshScreen`'s mouse background save/restore rects (sized from
+>    `gusMouseCursorWidth/Height`) key off physical pixels (`sgp/video.cpp:2089+`).
+>    Scale-awareness must cover both consumers.
+> 3. **Scroll-strip blit path joins the S3 clamp list.** `RefreshScreen`'s scrolling branch
+>    blits viewport strips per tick relative to `gsVIEWPORT_WINDOW_START_Y`
+>    (`sgp/video.cpp:1098-1434`); at S>1 those offsets are in scaled units.
+> 4. **Tile cache is filename-keyed.** `gpTileCache` matches on `zName` with LFU eviction
+>    (`TileEngine/Tile Cache.cpp:180+`), so P5's per-zoom surfaces are a cache-key change,
+>    not just sizing.
+>
+> Confirmations: `TILE_ELEMENT.usRegionIndex` exists (`TileEngine/tiledef.h:119`, populated
+> per tile at database build, `tiledef.cpp:655`) — P4's region-index variant hook is real;
+> and `CreateImage` already prefers same-root `.png`/`.jpc` replacements over original STIs
+> via the VFS (`sgp/himage.cpp:100-120`) — an optional maintained ingest path for P4 tooling.
+> There is **no UI framework** — every screen draws inline in its `HandleScreen` — so P1's
+> shim-first, per-screen migration ordering is confirmed as the only viable route (no global
+> panel pass exists to hook `uiScale` into besides the primitives P3 already lists).
 
 ---
 
@@ -122,14 +151,14 @@ graph LR
 | Wave | Contents (phase refs) | Depends on | Ships alone? | Est. |
 |---|---|---|---|---|
 | **0 — done** | P0 preset table extraction (`ScreenPresets.h`), 20 tests, diff-audited | — | ✅ landed | done |
-| **1 — launch safety & quick wins** | S1 fullscreen fix (dec. 4); preset-25 visual spike; wide-canvas size decision (~1365×768 recommended); `RENDER_SCALE` NN option (dec. 1, Target A hook) | 0 | ✅ yes — each item independent | ~1 wk |
+| **1 — launch safety & quick wins** | S1 fullscreen fix (dec. 4); preset-25 visual spike; wide-canvas size decision (~1365×768 recommended); `RENDER_SCALE` NN option (dec. 1, Target A hook — third pass: spec is a cnc-ddraw NN-scaler spike first, in-tree software NN blit as fallback) | 0 | ✅ yes — each item independent | ~1 wk |
 | **2 — canvas contract** | P1 core: aspect-aware `UiLogical*` API as pure `ScreenPresets`-style helpers + tests; preset→design-canvas mapping table (4:3 + wide classes); mouse choke-point `PhysicalToLogical` inversion; wide variant of `isWidescreenUI()` predicate | 1 (decision only) | ⚠️ not user-visible alone | ~1 wk |
 | **3 — consumer migration** | P1 consumers + P3: tactical right-anchor (67 sites), laptop/MP `iScreenWidthOffset` (~150, mechanical), strategic bar/inventory, menus; PopUpBox scaled bounds + 480-cap replacement; WinFont UINT16 metrics + `uiScale`; tooltip fold-in; cursors NN 4× | 2 | ✅ per-screen incremental (shims stay) | ~2–3 wk |
 | **4 — buffer hardening (parallel track)** | P2: S2 `gsZBufferPitchBYTES` macro + clear-path fix; `RenderTiles` row bound-check; movie-capture budget; startup allocation log; INT16 audit | — (files disjoint from wave 3) | ✅ internal | ~3–5 d |
 | **5 — tactical zoom** | P5: `gsRenderZoom` S ∈ {1.0…4.0} (dec. 3), zoom transforms + tests, S3 clamps, camera clamp ("viewport wider than map"), radar, dirty rects, tile cache sizing | 2, 4 | ✅ yes | ~1–2 wk |
 | **6 — art pipeline** | P4: shared-palette quantization script; AI 4× terrain + faces; NN 4× UI chrome; region-index variant selection; hitbox scaling. *Menu/laptop NN 4× variants may land at the end of wave 3 instead* | 5 for tactical surfaces; 3 for menus | ✅ incremental per family | ~1–2 wk + gen time |
 
-Wave gates: every wave ends with `ctest` (currently 513) + full 4-exe build +
+Wave gates: every wave ends with `ctest` (currently 525) + full 4-exe build +
 in-game smoke loop; waves 1, 3, 5, 6 additionally get the manual visual pass
 (see Verification strategy).
 
@@ -243,7 +272,17 @@ letterbox math; add wide-canVAS class pins when the API lands.
       prompt (`SetScreenResolutionOption` pattern, `sgp/sgp.cpp:1399-1425`).
 * [ ] Target A hook: `RENDER_SCALE` option (1×/2×/3×) implemented as nearest-
       neighbor upscale of the logical canvas in the framebuffer blit path
-      (`sgp/video.cpp` flip/fill region) — **DECIDED (2026-12-28): ship this
+      (`sgp/video.cpp` flip/fill region). **Third-pass caveat:** this framing has no
+      in-tree primitive to hang on — presentation is strictly 1:1
+      (`IDirectDrawSurface2_SGPBltFast` macro, `sgp/DirectDraw Calls.h:89`: DDraw `BltFast`
+      or software `BltFastDDSurfaceUsingSoftware`; DDraw stretch `Blt` is not NN). Two
+      viable hooks: (a) **cnc-ddraw window scaler** — with decision 4 pinning ≥4K to
+      windowed/borderless, keep the game window at 1× and let cnc-ddraw upscale
+      (near-zero engine code; wave-1 spike must confirm cnc-ddraw can do
+      nearest-neighbour); (b) **in-tree software NN blit** hooked into the
+      `gfDontUseDDBlits` fallback path — works in both windowed and exclusive modes but
+      is real blitter work. Spike (a) first; fall back to (b) only if cnc-ddraw cannot
+      do NN. — **DECIDED (2026-12-28): ship this
       first as interim relief** (decision 1), and keep it as a permanent
       option alongside native 4K.
 
@@ -312,7 +351,13 @@ Budget & limits (measured/derived at 3840×2160, 16 bpp):
           `SCREEN_WIDTH` or logical-canvas math — verify the tactical clock /
           location-name placement at 4K after migration.
 - [ ] Cursors: scale the 64×64 mouse buffer and cursor STIs by `uiScale`
-      (nearest-neighbor acceptable).
+      (nearest-neighbor acceptable). **Third-pass note:** cursor *compositing* is a second
+      physical-coordinate consumer outside `sgp/input.cpp` — `GameLoop` polls raw
+      `GetCursorPos`/`ScreenToClient` (`Ja2/gameloop.cpp:233-239`) and `RefreshScreen`
+      saves/restores the background under the cursor using rects sized from
+      `gusMouseCursorWidth/Height` and raw `MousePos` (`sgp/video.cpp:2089+`). These must
+      become scale-aware together with the sprite itself, or the restore path will smear
+      unscaled background patches at `uiScale` > 1.
 
 ## Phase 4 — Hi-res art pipeline (Target B only)
 
@@ -356,6 +401,14 @@ Pipeline constraints (apply to any AI step):
       `Faces.slf`; ship as optional hi-res `.slf`.
 - [ ] Selection by region-index table at load time, driven by `uiScale`;
       STI subimages already carry UINT16 dimensions, no engine format change.
+      **Confirmed (third pass):** `TILE_ELEMENT.usRegionIndex` exists
+      (`TileEngine/tiledef.h:119`) and is populated per tile at database build
+      (`tiledef.cpp:655`) — the variant-selection hook is real. Additionally,
+      `CreateImage` (`sgp/himage.cpp:100-120`) already prefers same-root `.png`/
+      `.jpc` replacements over original STIs via the VFS, so the P4 quantization
+      script can target the maintained PNG ingest path instead of the legacy STI
+      converter (note: same-name replacement is *not* multi-scale selection — the
+      region-index table is still required for variant choice).
 - [ ] Order: terrain tiles + faces first (best AI return), menus/laptop next
       (NN upscale), tactical and strategic panels last. Hitboxes must scale
       with the artwork.
@@ -391,6 +444,10 @@ No zoom plumbing exists today (`gdScaleX/Y` are radar-only,
       8495-8538`); bound the per-row array from Phase 2 for zoomed widths.
 - [ ] Tile Cache: pre-scaled surfaces per zoom level, cached for the visible
       zoom only (2× tiles = 4× bytes each); evict on zoom change.
+      **Third-pass note:** `gpTileCache` is filename-keyed (`zName` match + LFU
+      eviction, `TileEngine/Tile Cache.cpp:180+`), so per-zoom surfaces require a
+      cache-key change (scale suffix or per-zoom cache), not just sizing — and
+      `LoadTileSurface` currently produces 1× imagery only.
 - [ ] Nearest-neighbor sprite scaler for units/items in `sgp/vobject_blitters.cpp`
       (blitters are 1:1 today).
 - [ ] Wire mouse inverse-picking (`GetMouseWorldCoords`), camera clamping
@@ -402,6 +459,10 @@ No zoom plumbing exists today (`gdScaleX/Y` are radar-only,
       transform. 4K-native is already near the INT16 comfort zone; unclamped
       intermediate positions during scroll/zoom will wrap. Start with
       `CalcRenderParameters` output validation in debug builds.
+      **Third-pass addition:** the `RefreshScreen` scrolling branch blits viewport
+      strips per tick relative to `gsVIEWPORT_WINDOW_START_Y`
+      (`sgp/video.cpp:1098-1434`) — with S>1 those strip offsets are in scaled units
+      and belong to the clamp/audit list alongside the render-state globals.
 - [ ] **Art-scale ↔ zoom-scale coupling (decided 2026-12-28, 4× art
       target):** the 4× art variants and the render zoom are NOT
       independently configurable. Positions come from `CalcRenderParameters`
@@ -424,7 +485,7 @@ No zoom plumbing exists today (`gdScaleX/Y` are radar-only,
 
 ## Verification strategy
 
-* Headless unit tests (`ctest`, 513 currently passing) for every
+* Headless unit tests (`ctest`, 525 currently passing) for every
   pure-logic change. **Test-worthy component inventory** (what to cover, per
   phase — extract first, then consume):
   - **P0 preset/canvas math — DONE**: `sgp/ScreenPresets.h` (pure header) +
@@ -439,6 +500,19 @@ No zoom plumbing exists today (`gdScaleX/Y` are radar-only,
     3840×2160; the absolute 480px height cap is pinned as *ignoring* screen
     height — the P3 replacement target; letterbox-right-anchored box draws
     unmoved); `RenderZFixture` (far-corner world-Y stays INT16-safe).
+  - **4K test extension — DONE (2026-12-28, follow-up pass)**: 13 more tests,
+    suite now 525: `Clip4KFixture` + `LineDraw4K` in `tests/LineDraw.cpp`
+    (clip math at 3840×2160 — pitch storage, inclusive edges, diagonal
+    clamping, 45°-slope preservation — plus full-viewport line/rect raster
+    on a real 16.6 MB canvas); `ScaledFontMetrics4x` in `tests/WordWrapLayout.cpp`
+    (wrap algorithm is purely metric-driven at 4× char/font sizes — the P3
+    `uiScale`/`lfHeight` precondition: line breaks and vertical totals scale
+    proportionally). Repairs found en route (both pre-existing at HEAD, suite
+    could not link before this pass): missing `gsInterfaceLevel` stub in
+    `tests/IsometricGeometry.cpp` (link error since the original import);
+    `LoadPcx` underflow guard for files ≤ header+palette (`sgp/PCX.cpp`) that
+    the pre-existing `TruncatedFileBelowHeaderPlusPaletteReturnsNull` test
+    already pinned.
   - **P1 canvas transforms — when extracted**: `LogicalToPhysical*` /
     `PhysicalToLogical*` round-trips, per-class scaling factors, and the
     anchoring conventions (right-anchor `xResSize - N`, 640-center, raw
@@ -487,7 +561,8 @@ No zoom plumbing exists today (`gdScaleX/Y` are radar-only,
    Phase 4 is optional and incremental; graceful degradation verified in P3.
 5. **INT16 overflow near 4K/zoom edges (S3).** 3840 fits INT16, intermediates
    and zoom transforms may not. Mitigation: P2 audit + P5 post-transform
-   clamps + clang-cl-asan preset run.
+   clamps + clang-cl-asan preset run. Third pass added the `RefreshScreen`
+   scroll-strip blit path (`sgp/video.cpp:1098-1434`) to the clamp list.
 6. **Memory ceiling with movie capture** (~500 MB peak at 4K). Mitigation: P2
    scaled frame budget + startup allocation log.
 
@@ -498,6 +573,9 @@ No zoom plumbing exists today (`gdScaleX/Y` are radar-only,
   P1 refactor (may reveal cheaper shortcuts, e.g. most error is letterbox math).
 * P2 spike: measure actual `uiDestPitchBYTES` from the sysmem backend at 4K
   (confirms or kills S2 urgency); profile dirty-rect memcpy scaling.
+* Target A spike (third pass): verify cnc-ddraw's window scaler can run
+  nearest-neighbour (pixel-art crispness) at 2×/3× — decides whether `RENDER_SCALE`
+  ships as a cnc-ddraw config or needs the in-tree software NN blit.
 
 ## Commit policy
 
