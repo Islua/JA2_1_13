@@ -19,6 +19,7 @@
 #include "Timer Control.h"
 #include "Utilities.h"
 #include "GameSettings.h"
+#include "ApplyNow.h"	// gfRelaunchPending (Options display relaunch)
 #include "zmouse.h"
 #include <vfs/Aspects/vfs_settings.h>
 #include <vfs/Core/vfs.h>
@@ -63,6 +64,14 @@ int		iWindowedMode;
  * the Options screen changes it at runtime.
  */
 INT32	giWindowMode = -1;
+
+/**
+ * giScreenResolution - resolved SCREEN_RESOLUTION enum value from Ja2 Settings.
+ * -1 = unset/legacy. Written by GetRuntimeSettings at startup and by
+ * SetScreenResolutionOption when the Options screen changes it (applies next
+ * launch - the live resolution cannot change safely mid-game).
+ */
+INT32	giScreenResolution = -1;
 
 static void SHOWEXCEPTION(sgp::Exception& ex)
 {
@@ -311,6 +320,8 @@ INT32 FAR PASCAL WindowProcedure(HWND hWindow, UINT16 Message, WPARAM wParam, LP
 		break;
 
 	case WM_DESTROY: 
+		// (A pending relaunch never reaches here: WM_CLOSE terminates the
+		// process outright to avoid overlapping DDraw startups.)
 		ShutdownStandardGamingPlatform();
 //		ShowCursor(TRUE);
 		PostQuitMessage(0);
@@ -1226,6 +1237,104 @@ void SetWindowModeOption( INT32 iMode )
 }
 
 /**
+ * SetScreenResolutionOption - runtime entry point used by the Options screen
+ * to change the screen resolution preset. Persists SCREEN_RESOLUTION to
+ * Ja2.ini; the new resolution applies on the NEXT launch (video surfaces
+ * cannot be rebuilt safely mid-game).
+ *
+ * Inputs:  iResolution - SCREEN_RESOLUTION enum value (>= 0)
+ * Outputs: none.
+ */
+void SetScreenResolutionOption( INT32 iResolution )
+{
+	if( iResolution < 0 )
+	{
+		return;
+	}
+
+	giScreenResolution = iResolution;
+	SetJa2SettingsIniInt( "SCREEN_RESOLUTION", iResolution );
+}
+
+/**
+ * GetNextScreenResolutionPreset - cycles through the sane SCREEN_RESOLUTION
+ * presets used by the Options screen row: 800x600 -> 1024x768 -> 1280x720 ->
+ * 1600x900 -> 1920x1080 -> 2560x1440 -> 3440x1440 -> wrap. Unknown or unset
+ * current values start the cycle at the first preset.
+ *
+ * Inputs:  iCurrent - current SCREEN_RESOLUTION enum value
+ * Outputs: the next preset value in the cycle.
+ */
+INT32 GetNextScreenResolutionPreset( INT32 iCurrent )
+{
+	static const INT32 s_Presets[] =
+	{
+		2,	// _800x600
+		5,	// _1024x768
+		4,	// _1280x720
+		11,	// _1600x900
+		20,	// _1920x1080
+		23,	// _2560x1440
+		27,	// _3440x1440 (ultrawide)
+		25,	// _3840x2160 (UHD 4K)
+	};
+	const size_t cCount = sizeof(s_Presets) / sizeof(s_Presets[0]);
+
+	for( size_t i = 0; i < cCount; ++i )
+	{
+		if( s_Presets[i] == iCurrent )
+		{
+			return s_Presets[(i + 1) % cCount];
+		}
+	}
+	return s_Presets[0]; // unset / non-preset value: start at 800x600
+}
+
+/**
+ * GetScreenResolutionName - human-readable "WxH" name for a SCREEN_RESOLUTION
+ * value, for the Options screen row label. Unset falls back to "Default",
+ * custom values to "Custom"; unknown presets report their raw number pair.
+ *
+ * Inputs:  iRes - SCREEN_RESOLUTION enum value (-1 = unset)
+ * Outputs: persistent pointer to a static STR16 buffer.
+ */
+STR16 GetScreenResolutionName( INT32 iRes )
+{
+	static CHAR16 szName[24];
+
+	switch( iRes )
+	{
+	case -1:	return L"Default";
+	case 0:		return L"640x480";
+	case 1:		return L"720x400";
+	case 2:		return L"800x600";
+	case 3:		return L"1024x600";
+	case 4:		return L"1280x720";
+	case 5:		return L"1024x768";
+	case 6:		return L"1280x768";
+	case 9:		return L"1280x800";
+	case 11:	return L"1600x900";
+	case 12:	return L"1280x960";
+	case 15:	return L"1280x1024";
+	case 17:	return L"1600x1024";
+	case 20:	return L"1920x1080";
+	case 21:	return L"1600x1200";
+	case 22:	return L"1920x1200";
+	case 23:	return L"2560x1440";
+	case 24:	return L"2560x1600";
+	case 25:	return L"3840x2160";
+	case 26:	return L"Custom";
+	case 27:	return L"3440x1440";
+	case 28:	return L"3840x2400";
+	case 29:	return L"4096x2160";
+	case 30:	return L"5120x2880";
+	default:
+		swprintf( szName, L"#%d", iRes );
+		return szName;
+	}
+}
+
+/**
  * ApplyScreenResolution - maps the configured resolution to pixel dimensions,
  * applies the windowed/maximize shrink, and writes the resolution-dependent
  * globals (SCREEN_WIDTH/HEIGHT, letterbox offsets, xRes/yResSize). Extracted
@@ -1469,6 +1578,7 @@ void GetRuntimeSettings( )
 	BindLanguageStrings(g_lang);
 
 	iResolution = (int)oProps.getIntProperty(L"Ja2 Settings", L"SCREEN_RESOLUTION", -1);
+	giScreenResolution = iResolution; // remember for the Options screen UI
 	
 	// WANNE: Always enable
 	//iMaximize = (int)oProps.getIntProperty(L"Ja2 Settings", L"SCREEN_MODE_WINDOWED_MAXIMIZE", -1);

@@ -20,6 +20,7 @@
 	#include	"worlddef.h"
 	#include	"GameSettings.h"
 	#include	"local.h"	// giWindowMode / SetWindowModeOption (window-mode button)
+	#include	"ApplyNow.h"	// runtime display settings (window mode / resolution)
 	#include	"Game Init.h"
 	#include	"english.h"
 	#include	"Overhead.h"
@@ -142,6 +143,9 @@ UINT32	guiOptionsToggles[ MAX_NUMBER_OF_OPTION_TOGGLES ]; //array of ButtonID, i
 BOOL Buttons_Exist_State = 0;
 void BtnOptionsTogglesCallback(GUI_BUTTON *btn,INT32 reason);
 
+STR16 GetOptionToggleDisplayText( UINT8 ubOption );
+UINT16 GetOptionToggleTextWidth( UINT8 ubOption );
+
 
 //Mouse regions for the name of the option
 MOUSE_REGION	gSelectedOptionTextRegion[ MAX_NUMBER_OF_OPTION_TOGGLES ];
@@ -181,6 +185,8 @@ void			SpeechSliderChangeCallBack( INT32 iNewValue );
 void			MusicSliderChangeCallBack( INT32 iNewValue );
 //BOOLEAN			DoOptionsMessageBox( UINT8 ubStyle, STR16zString, UINT32 uiExitScreen, UINT8 ubFlags, MSGBOX_CALLBACK ReturnCallback );
 void			ConfirmQuitToMainMenuMessageBoxCallBack( UINT8 bExitValue );
+void			ConfirmRestartRelaunchMessageBoxCallBack( UINT8 bExitValue );
+BOOLEAN		DoOptionsMessageBox( UINT8 ubStyle, const STR16 zString, UINT32 uiExitScreen, UINT16 usFlags, MSGBOX_CALLBACK ReturnCallback );
 void			HandleSliderBarMovementSounds();
 void			HandleOptionToggle( UINT8 Button_UserData_0, UINT8 Button_UserData_1, BOOLEAN fState, BOOLEAN fDown, BOOLEAN fPlaySound );
 void			HandleHighLightedText( BOOLEAN fHighLight );
@@ -502,16 +508,16 @@ void Create_Toggle_Buttons(void)
 		MSYS_SetBtnUserData( guiOptionsToggles[ counter1 ], 0, counter1 );
 		MSYS_SetBtnUserData( guiOptionsToggles[ counter1 ], 1, toggle_box_array[counter1] );
 
-		usTextWidth = StringPixLength( zOptionsToggleText[ toggle_box_array[ counter1 ] ], OPT_MAIN_FONT );
+		usTextWidth = StringPixLength( GetOptionToggleDisplayText( toggle_box_array[ counter1 ] ), OPT_MAIN_FONT );
 
-		if( usTextWidth > OPT_TOGGLE_BOX_TEXT_WIDTH )
+		if( usTextWidth > GetOptionToggleTextWidth( toggle_box_array[ counter1 ] ) )
 		{
 			//Get how many lines will be used to display the string, without displaying the string
-			UINT8	ubNumLines = (UINT8) (	DisplayWrappedString( 0, 0, OPT_TOGGLE_BOX_TEXT_WIDTH, 2, OPT_MAIN_FONT, OPT_HIGHLIGHT_COLOR, 
-											zOptionsToggleText[ toggle_box_array[ counter1 ] ], FONT_MCOLOR_BLACK, TRUE, 
+			UINT8	ubNumLines = (UINT8) (	DisplayWrappedString( 0, 0, GetOptionToggleTextWidth( toggle_box_array[ counter1 ] ), 2, OPT_MAIN_FONT, OPT_HIGHLIGHT_COLOR, 
+											GetOptionToggleDisplayText( toggle_box_array[ counter1 ] ), FONT_MCOLOR_BLACK, TRUE, 
 											LEFT_JUSTIFIED | DONT_DISPLAY_TEXT ) / GetFontHeight( OPT_MAIN_FONT ) );
 
-			usTextWidth = OPT_TOGGLE_BOX_TEXT_WIDTH;
+			usTextWidth = GetOptionToggleTextWidth( toggle_box_array[ counter1 ] );
 	
 			//Create mouse regions for the option toggle text
 			MSYS_DefineRegion(	&gSelectedOptionTextRegion[counter1], usBoxPosX+13, usPosY, 
@@ -578,6 +584,9 @@ void Destroy_Toggle_Buttons(void)
 BOOLEAN EnterOptionsScreen()
 {
 	VOBJECT_DESC	VObjectDesc;
+
+	// snapshot display settings so Options exit can tell what the player changed
+	ResetOptionsDisplayState();
 
 	// WANNE: Do not draw the blackground back
 	//ColorFillVideoSurfaceArea( FRAME_BUFFER, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0 );
@@ -767,6 +776,16 @@ void ExitOptionsScreen()
 
 	gfOptionsScreenUnloading = TRUE;
 
+	// Apply display changes made in Options: window mode restyles the live
+	// window (cnc-ddraw picks it up next launch via the ini sync), a pending
+	// resolution change asks the player and may relaunch the process. When a
+	// relaunch was started we must not touch game state any more, so bail out
+	// BEFORE the regular teardown (gfRelaunchPending forces the clean exit).
+	if( HandleOptionsDisplayExit() )
+	{
+		return;
+	}
+
 	if( gfExitOptionsDueToMessageBox )
 	{
 		gfOptionsScreenExit = FALSE;
@@ -912,14 +931,14 @@ void RenderOptionsScreen()
 			usPosX = OPT_TOGGLE_BOX_SECOND_TEXT_X;
 		}
 
-		usWidth = StringPixLength( zOptionsToggleText[ toggle_box_array[ count ] ], OPT_MAIN_FONT );
+		usWidth = StringPixLength( GetOptionToggleDisplayText( toggle_box_array[ count ] ), OPT_MAIN_FONT );
 
 		//if the string is going to wrap, move the string up a bit
-		if( usWidth > OPT_TOGGLE_BOX_TEXT_WIDTH )
-			DisplayWrappedString(	usPosX, usPosY, OPT_TOGGLE_BOX_TEXT_WIDTH, 2, OPT_MAIN_FONT, OPT_MAIN_COLOR, 
-									zOptionsToggleText[ toggle_box_array[ count ] ], FONT_MCOLOR_BLACK, FALSE, LEFT_JUSTIFIED );
+		if( usWidth > GetOptionToggleTextWidth( toggle_box_array[ count ] ) )
+			DisplayWrappedString(	usPosX, usPosY, GetOptionToggleTextWidth( toggle_box_array[ count ] ), 2, OPT_MAIN_FONT, OPT_MAIN_COLOR, 
+									GetOptionToggleDisplayText( toggle_box_array[ count ] ), FONT_MCOLOR_BLACK, FALSE, LEFT_JUSTIFIED );
 		else
-			DrawTextToScreen(	zOptionsToggleText[ toggle_box_array[ count ] ], usPosX, usPosY, 0, 
+			DrawTextToScreen(	GetOptionToggleDisplayText( toggle_box_array[ count ] ), usPosX, usPosY, 0, 
 								OPT_MAIN_FONT, OPT_MAIN_COLOR, FONT_MCOLOR_BLACK, FALSE, LEFT_JUSTIFIED	);
 
 		usPosY += OPT_GAP_BETWEEN_TOGGLE_BOXES;
@@ -1117,8 +1136,36 @@ void PreviousPage()
 	OptionsScreenInit();	// ary-05/05/2009 : This is important to refresh the screen properly, it stores a new SAVE_BUFFER
 }
 
+// state for the restart-required prompt (see ConfirmRestartRelaunch*)
+static BOOLEAN gfRestartDeclined = FALSE;
+static UINT32  guiWantedOptionsExitScreen = MAINMENU_SCREEN;
+
 void SetOptionsExitScreen( UINT32 uiExitScreen )
 {
+	// Leaving with a changed screen resolution needs a process restart; ask
+	// with the engine-styled box instead of exiting silently. While the box
+	// is up the screen stays loaded (uiExitScreen is saved); the decline
+	// callback completes the original exit - re-entering the screen here would
+	// duplicate its buttons and assert out.
+	if( OptionsDisplayChangesPending() && ! gfRestartDeclined &&
+		! gfExitOptionsDueToMessageBox )
+	{
+		gfRestartDeclined = FALSE;
+		guiWantedOptionsExitScreen = uiExitScreen;
+		DoOptionsMessageBox( MSG_BOX_BASIC_STYLE,
+			L"Restart the game now to apply the new screen resolution?",
+			OPTIONS_SCREEN, MSG_BOX_FLAG_YESNO,
+			ConfirmRestartRelaunchMessageBoxCallBack );
+		return;
+	}
+
+	BOOLEAN fDeclined = gfRestartDeclined;
+	gfRestartDeclined = FALSE;
+	if( fDeclined )
+	{
+		// decline path from ConfirmRestartRelaunchMessageBoxCallBack
+		uiExitScreen = guiWantedOptionsExitScreen;
+	}
 	OptionsList_Column_Offset	= 0 ; // reset the pager till next visit
 	guiOptionsScreen = uiExitScreen;
 	gfOptionsScreenExit	= TRUE;
@@ -1303,24 +1350,103 @@ void BtnDoneCallback(GUI_BUTTON *btn,INT32 reason)
 	}
 }
 
+/**
+ * GetOptionToggleDisplayText - returns the label rendered for an options-screen
+ * toggle row. For normal options this is the translated text from the i18n
+ * table. The resolution row appends the current preset name because the user
+ * needs to see what a click will cycle to; window mode keeps its static label.
+ *
+ * Inputs:  ubOption - option index (TOPTION_*) of the toggle row
+ * Outputs: persistent pointer to the display string.
+ */
+/**
+ * GetOptionToggleTextWidth - maximum pixel width available for a row's label.
+ * Normal rows use the standard column width; the resolution row carries
+ * "Resolution: WxH" and needs a little more room than a plain label.
+ */
+UINT16 GetOptionToggleTextWidth( UINT8 ubOption )
+{
+	if( ubOption == TOPTION_RESOLUTION )
+	{
+		return OPT_TOGGLE_BOX_TEXT_WIDTH + 15;
+	}
+	return OPT_TOGGLE_BOX_TEXT_WIDTH;
+}
+
+/**
+ * RefreshOptionsScreenInPlace - forces the options screen to rebuild and
+ * re-capture its background/save-buffer, the same trick NextPage/PreviousPage
+ * use ("important to refresh the screen properly, it stores a new SAVE_BUFFER").
+ * Needed after changing a row whose LABEL text is dynamic (resolution): a
+ * plain gfRedrawOptionsScreen redraw does not reach the displayed pixels.
+ * The current options page is preserved across the refresh.
+ */
+void RefreshOptionsScreenInPlace()
+{
+	INT16 iSavedPage = OptionsList_Column_Offset;
+
+	// guard: ExitOptionsScreen below re-enters the display-apply hook, which
+	// would prompt for relaunch on an internal rebuild instead of on menu exit
+	gfInOptionsScreenRefresh = TRUE;
+	ExitOptionsScreen();
+	gfInOptionsScreenRefresh = FALSE;
+
+	// the re-entry must not reset the pending display-change tracking
+	gfOptionsRefreshInPlace = TRUE;
+
+	OptionsList_Column_Offset = iSavedPage;
+	OptionsScreenInit();
+}
+
+STR16 GetOptionToggleDisplayText( UINT8 ubOption )
+{
+	if( ubOption == TOPTION_RESOLUTION )
+	{
+		static CHAR16 szBuffer[80];
+
+		swprintf( szBuffer, L"%s: %s", zOptionsToggleText[ TOPTION_RESOLUTION ], GetScreenResolutionName( giScreenResolution ) );
+		return szBuffer;
+	}
+	return zOptionsToggleText[ ubOption ];
+}
+
 void BtnOptionsTogglesCallback( GUI_BUTTON *btn, INT32 reason )
 {
 	UINT8	Button_UserData_0 = (UINT8)MSYS_GetBtnUserData( btn, 0 );// the toggle box
 	UINT8	Button_UserData_1 = (UINT8)MSYS_GetBtnUserData( btn, 1 );// the option
 
-	// The window mode row is a plain checkbox with a fixed label: checked means
-	// windowed presentation (bordered window, mode 2), unchecked means
-	// fullscreen (mode 0). The target mode is derived from the CURRENT mode
-	// (not the framework-flipped button flag) so both the checkbox and the
-	// label-text click path toggle in sync. SetWindowModeOption persists
-	// WINDOW_MODE to Ja2.ini and syncs ddraw.ini; the visible change happens
-	// on the next launch.
-	if( Button_UserData_1 == TOPTION_WINDOW_MODE )
+	// Special option rows that are NOT boolean toggles:
+	// - Window mode: plain checkbox semantics with fixed label - checked means
+	//   windowed presentation (bordered window, mode 2), unchecked fullscreen
+	//   (0). The target is derived from the CURRENT mode (not the
+	//   framework-flipped button flag) so checkbox and label clicks stay in
+	//   sync. SetWindowModeOption persists WINDOW_MODE to Ja2.ini and syncs
+	//   ddraw.ini; the visible change happens on the next launch.
+	// - Resolution: a cycle control - every click moves to the next preset
+	//   (see GetNextScreenResolutionPreset). The box itself stays unchecked;
+	//   the row label shows the current preset instead.
+	if( Button_UserData_1 == TOPTION_WINDOW_MODE || Button_UserData_1 == TOPTION_RESOLUTION )
 	{
 		if( reason & MSYS_CALLBACK_REASON_LBUTTON_UP )
 		{
-			SetWindowModeOption( giWindowMode == 0 ? 2 : 0 );
-			SetOptionsScreenToggleBoxes(); // pull the checkbox graphic in line with the new mode
+			if( Button_UserData_1 == TOPTION_WINDOW_MODE )
+			{
+				SetWindowModeOption( giWindowMode == 0 ? 2 : 0 );
+				SetOptionsScreenToggleBoxes(); // pull the checkbox graphic in line with the new mode
+			}
+			else
+			{
+				SetScreenResolutionOption( GetNextScreenResolutionPreset( giScreenResolution ) );
+				NoteResolutionChanged();
+				gfRedrawOptionsScreen = TRUE; // re-render the row label with the new preset
+				RefreshOptionsScreenInPlace();
+			}
+		}
+
+		if( Button_UserData_1 == TOPTION_RESOLUTION && ButtonList[ guiOptionsToggles[ Button_UserData_0 ] ] )
+		{
+			// keep the cycle row's box visually unchecked at all times
+			ButtonList[ guiOptionsToggles[ Button_UserData_0 ] ]->uiFlags &= ~BUTTON_CLICKED_ON;
 		}
 		return;
 	}
@@ -1418,18 +1544,27 @@ void HandleOptionToggle( UINT8 Button_UserData_0, UINT8 Button_UserData_1, BOOLE
 
 	static UINT32	uiOptionToggleSound = NO_SAMPLE;
 
-	// Window mode has no BOOLEAN in fOptions, so the fState derived from it is
-	// meaningless on the label-text click path (it uses !fOptions). Toggle from
-	// the CURRENT mode instead and let SetOptionsScreenToggleBoxes sync the
-	// checkbox graphic; mode persistence is handled by SetWindowModeOption.
-	// Only the mouse-UP event toggles (fDown covers the drag/down events), so
-	// one click changes the mode exactly once.
-	if( Button_UserData_1 == TOPTION_WINDOW_MODE )
+	// Window mode / Resolution are not booleans in fOptions, so the fState
+	// derived from it is meaningless on the label-text click path (it uses
+	// !fOptions). Act from the CURRENT state instead; only the mouse-UP event
+	// acts (fDown covers drag/down events), so one click changes exactly once.
+	// Persistence is handled by the Set*Option functions.
+	if( Button_UserData_1 == TOPTION_WINDOW_MODE || Button_UserData_1 == TOPTION_RESOLUTION )
 	{
 		if( !fDown )
 		{
-			SetWindowModeOption( giWindowMode == 0 ? 2 : 0 );
-			SetOptionsScreenToggleBoxes();
+			if( Button_UserData_1 == TOPTION_WINDOW_MODE )
+			{
+				SetWindowModeOption( giWindowMode == 0 ? 2 : 0 );
+				SetOptionsScreenToggleBoxes();
+			}
+			else
+			{
+				SetScreenResolutionOption( GetNextScreenResolutionPreset( giScreenResolution ) );
+				NoteResolutionChanged();
+				gfRedrawOptionsScreen = TRUE; // re-render the row label with the new preset
+				RefreshOptionsScreenInPlace();
+			}
 		}
 		return;
 	}
@@ -1622,6 +1757,36 @@ BOOLEAN DoOptionsMessageBox( UINT8 ubStyle, const STR16 zString, UINT32 uiExitSc
 
 	// send back return state
 	return( ( giOptionsMessageBox != -1 ) );
+}
+
+/**
+ * ConfirmRestartRelaunchMessageBoxCallBack - styled engine answer to the
+ * "restart required for the new resolution?" prompt shown when leaving
+ * Options with a changed screen resolution.
+ *
+ * Inputs:  bExitValue - MSG_BOX_RETURN_YES / MSG_BOX_RETURN_NO from the box
+ * Outputs: YES: old process hard-exits after a fresh instance was spawned
+ *          (all display settings were already persisted at click time).
+ *          NO:  exit proceeds without relaunch (old resolution stays).
+ * English literal for now; TODO: i18n entry like the other option texts.
+ */
+void ConfirmRestartRelaunchMessageBoxCallBack( UINT8 bExitValue )
+{
+	if( bExitValue == MSG_BOX_RETURN_YES )
+	{
+		TriggerResolutionRelaunch();
+		return; // process is gone; nothing below may run
+	}
+
+	// NO: carry the originally requested exit through without prompting again.
+	// Clear the message-box flags first: ExitOptionsScreen takes an early
+	// return while gfExitOptionsDueToMessageBox is set, which would skip the
+	// button teardown and make the next screen build assert on duplicate
+	// buttons.
+	gfRestartDeclined = TRUE;
+	gfExitOptionsAfterMessageBox = FALSE;
+	gfExitOptionsDueToMessageBox = FALSE;
+	SetOptionsExitScreen( guiWantedOptionsExitScreen );
 }
 
 void ConfirmQuitToMainMenuMessageBoxCallBack( UINT8 bExitValue )
@@ -1862,25 +2027,25 @@ void HandleHighLightedText( BOOLEAN fHighLight )
 						( ( bHighLight - OPT_FIRST_COLUMN_TOGGLE_CUT_OFF ) * OPT_GAP_BETWEEN_TOGGLE_BOXES ) ;
 		}
 
-		usWidth = StringPixLength( zOptionsToggleText[ toggle_box_array[ bHighLight ] ], OPT_MAIN_FONT );
+		usWidth = StringPixLength( GetOptionToggleDisplayText( toggle_box_array[ bHighLight ] ), OPT_MAIN_FONT );
 		
 		//if the string is going to wrap, move the string up a bit
-		if( usWidth > OPT_TOGGLE_BOX_TEXT_WIDTH )
+		if( usWidth > GetOptionToggleTextWidth( toggle_box_array[ bHighLight ] ) )
 		{
 			if( fHighLight )
-				DisplayWrappedString(	usPosX, usPosY, OPT_TOGGLE_BOX_TEXT_WIDTH, 2, OPT_MAIN_FONT, OPT_HIGHLIGHT_COLOR, 
-										zOptionsToggleText[ toggle_box_array[ bHighLight ] ], FONT_MCOLOR_BLACK, TRUE, LEFT_JUSTIFIED );
+				DisplayWrappedString(	usPosX, usPosY, GetOptionToggleTextWidth( toggle_box_array[ bHighLight ] ), 2, OPT_MAIN_FONT, OPT_HIGHLIGHT_COLOR, 
+										GetOptionToggleDisplayText( toggle_box_array[ bHighLight ] ), FONT_MCOLOR_BLACK, TRUE, LEFT_JUSTIFIED );
 			else
-				DisplayWrappedString(	usPosX, usPosY, OPT_TOGGLE_BOX_TEXT_WIDTH, 2, OPT_MAIN_FONT, OPT_MAIN_COLOR, 
-										zOptionsToggleText[ toggle_box_array[ bHighLight ] ], FONT_MCOLOR_BLACK, TRUE, LEFT_JUSTIFIED );
+				DisplayWrappedString(	usPosX, usPosY, GetOptionToggleTextWidth( toggle_box_array[ bHighLight ] ), 2, OPT_MAIN_FONT, OPT_MAIN_COLOR, 
+										GetOptionToggleDisplayText( toggle_box_array[ bHighLight ] ), FONT_MCOLOR_BLACK, TRUE, LEFT_JUSTIFIED );
 		}
 		else
 		{
 			if( fHighLight )
-				DrawTextToScreen(	zOptionsToggleText[ toggle_box_array[ bHighLight ] ], usPosX, usPosY, 0, 
+				DrawTextToScreen(	GetOptionToggleDisplayText( toggle_box_array[ bHighLight ] ), usPosX, usPosY, 0, 
 									OPT_MAIN_FONT, OPT_HIGHLIGHT_COLOR, FONT_MCOLOR_BLACK, TRUE, LEFT_JUSTIFIED	);
 			else
-				DrawTextToScreen(	zOptionsToggleText[ toggle_box_array[ bHighLight ] ], usPosX, usPosY, 0, 
+				DrawTextToScreen(	GetOptionToggleDisplayText( toggle_box_array[ bHighLight ] ), usPosX, usPosY, 0, 
 									OPT_MAIN_FONT, OPT_MAIN_COLOR, FONT_MCOLOR_BLACK, TRUE, LEFT_JUSTIFIED	);
 		}
 	}

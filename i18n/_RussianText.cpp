@@ -6600,6 +6600,7 @@ STR16		zOptionsToggleText[] =
 	L"Alternative pathfinding",
 	L"Improved lighting",
 	L"Window mode",		// TOPTION_WINDOW_MODE: cycles window presentation mode (applies next launch)
+	L"Resolution",		// TOPTION_RESOLUTION: cycles screen resolution (applies next launch)
 	L"--Читерские настройки--",				// TOPTION_CHEAT_MODE_OPTIONS_HEADER,
 	L"Ускорить доставку Бобби Рэя",			// force all pending Bobby Ray shipments
 	L"-----------------",					// TOPTION_CHEAT_MODE_OPTIONS_END
@@ -6723,6 +6724,7 @@ STR16	zOptionsScreenHelpText[] =
 	L"When ON, Use A* pathfinding algorithm, instead of original",
 	L"When ON, the ingame lighting will be more detailed. Does not affect gameplay visibility",
 	L"Cycles the window presentation mode: fullscreen, borderless, or bordered window. Takes effect on the next game launch.",		// TOPTION_WINDOW_MODE help (TODO: translate)		// TOPTION_WINDOW_MODE help
+	L"Cycles the screen resolution. Takes effect on the next game launch.",		// TOPTION_RESOLUTION help
 	L"(text not rendered)TOPTION_CHEAT_MODE_OPTIONS_HEADER",
 	L"Выберите этот пункт,\nчтобы груз Бобби Рэя прибыл немедленно.",
 	L"(text not rendered)TOPTION_CHEAT_MODE_OPTIONS_END",

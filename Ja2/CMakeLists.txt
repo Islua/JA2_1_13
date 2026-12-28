@@ -44,6 +44,7 @@ configure_file(
 
 set(Ja2Src
 "${CMAKE_CURRENT_SOURCE_DIR}/aniviewscreen.cpp"
+"${CMAKE_CURRENT_SOURCE_DIR}/ApplyNow.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/Credits.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/Fade Screen.cpp"
 "${CMAKE_CURRENT_SOURCE_DIR}/FeaturesScreen.cpp"

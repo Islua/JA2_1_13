@@ -88,6 +88,14 @@ extern BOOLEAN fDisplayOverheadMap;
 extern INT32 giWindowMode;
 void SetWindowModeOption(INT32 iMode);
 
+//--- Screen resolution (Ja2 Settings SCREEN_RESOLUTION) ---
+// Defined in sgp/sgp.cpp. The Options screen cycles presets and persists the
+// chosen SCREEN_RESOLUTION enum value; it applies on the next launch.
+extern INT32 giScreenResolution;
+void SetScreenResolutionOption(INT32 iResolution);
+INT32 GetNextScreenResolutionPreset(INT32 iCurrent);
+STR16 GetScreenResolutionName(INT32 iRes);
+
 #define PIXEL_DEPTH			16
 
 #endif

@@ -6478,6 +6478,7 @@ STR16 zOptionsToggleText[] =
 	L"Alternative pathfinding",
 	L"Improved lighting",
 	L"Fenstermodus",		// TOPTION_WINDOW_MODE: cycles window presentation mode (applies next launch)
+	L"Auflösung",		// TOPTION_RESOLUTION: cycles screen resolution (applies next launch)
 	L"--Cheat Mode Options--",				// TOPTION_CHEAT_MODE_OPTIONS_HEADER,
 	L"Erzwinge BR Lieferung",				// force all pending Bobby Ray shipments
 	L"-----------------",					// TOPTION_CHEAT_MODE_OPTIONS_END
@@ -6601,6 +6602,7 @@ STR16	zOptionsScreenHelpText[] =
 	L"When ON, Use A* pathfinding algorithm, instead of original",
 	L"When ON, the ingame lighting will be more detailed. Does not affect gameplay visibility",
 	L"Wechselt den Fenstermodus: Vollbild, randlos oder mit Fensterrahmen. Wirkt beim nächsten Spielstart.",		// TOPTION_WINDOW_MODE help
+	L"Wechselt die Bildschirmauflösung. Wirkt beim nächsten Spielstart.",		// TOPTION_RESOLUTION help
 	L"(text not rendered)TOPTION_CHEAT_MODE_OPTIONS_HEADER",
 	L"Force all pending Bobby Ray shipments",
 	L"(text not rendered)TOPTION_CHEAT_MODE_OPTIONS_END",

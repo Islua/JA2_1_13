@@ -117,6 +117,10 @@ enum
 	// matching entry in all 8 i18n language tables at the same position.
 	TOPTION_WINDOW_MODE,
 
+	// Screen resolution: the options row cycles through sane presets and
+	// persists SCREEN_RESOLUTION to Ja2.ini; applies on the next launch.
+	TOPTION_RESOLUTION,
+
 	// arynn: Debug/Cheat
 	TOPTION_CHEAT_MODE_OPTIONS_HEADER,
 	TOPTION_FORCE_BOBBY_RAY_SHIPMENTS,			// force all pending Bobby Ray shipments
