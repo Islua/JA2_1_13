@@ -898,7 +898,7 @@ void SetUIMouseCursor( )
 				guiNewUICursor = NOEXIT_EAST_UICURSOR;
 			}
 
-			if ( gusMouseXPos < SCREEN_WIDTH - 5 )
+			if ( gusMouseXPos < gsCanvasRightX - 5 )
 			{
 				gfUIShowExitEast = FALSE;
 			}
@@ -925,7 +925,7 @@ void SetUIMouseCursor( )
 				guiNewUICursor = NOEXIT_WEST_UICURSOR;
 			}
 
-			if ( gusMouseXPos > 5 )
+			if ( gusMouseXPos > __max( (INT32)xResOffset, 0 ) + 5 )
 			{
 				gfUIShowExitWest = FALSE;
 			}
@@ -952,7 +952,7 @@ void SetUIMouseCursor( )
 				guiNewUICursor = NOEXIT_NORTH_UICURSOR;
 			}
 
-			if ( gusMouseYPos > 5 )
+			if ( gusMouseYPos > __max( (INT32)yResOffset, 0 ) + 5 )
 			{
 				gfUIShowExitNorth = FALSE;
 			}
@@ -979,14 +979,15 @@ void SetUIMouseCursor( )
 				guiNewUICursor = NOEXIT_SOUTH_UICURSOR;
 			}
 
-			if ( gusMouseYPos < SCREEN_HEIGHT - 2 )
+			// Edge tests use the letterboxed canvas bounds, not the raw window edges
+			if ( gusMouseYPos < gsCanvasBottomY - 2 )
 			{
 				gfUIShowExitSouth = FALSE;
 
 				// Define region for viewport
 				MSYS_RemoveRegion( &gViewportRegion );
 
-				MSYS_DefineRegion( &gViewportRegion, 0, 0 ,gsVIEWPORT_END_X, gsVIEWPORT_WINDOW_END_Y, MSYS_PRIORITY_NORMAL,
+				MSYS_DefineRegion( &gViewportRegion, __max( (INT32)gsVIEWPORT_START_X, 0 ), __max( (INT32)gsVIEWPORT_START_Y, 0 ), gsVIEWPORT_END_X, gsVIEWPORT_WINDOW_END_Y, MSYS_PRIORITY_NORMAL,
 					VIDEO_NO_CURSOR, MSYS_NO_CALLBACK, MSYS_NO_CALLBACK );
 				
 				// Adjust where we blit our cursor!
@@ -1004,10 +1005,10 @@ void SetUIMouseCursor( )
 					// Adjust viewport to edge of screen!
 					// Define region for viewport
 					MSYS_RemoveRegion( &gViewportRegion );
-					MSYS_DefineRegion( &gViewportRegion, 0, 0 ,gsVIEWPORT_END_X, SCREEN_HEIGHT, MSYS_PRIORITY_NORMAL,
+					MSYS_DefineRegion( &gViewportRegion, __max( (INT32)gsVIEWPORT_START_X, 0 ), __max( (INT32)gsVIEWPORT_START_Y, 0 ), gsVIEWPORT_END_X, gsCanvasBottomY, MSYS_PRIORITY_NORMAL,
 						VIDEO_NO_CURSOR, MSYS_NO_CALLBACK, MSYS_NO_CALLBACK );
 
-					gsGlobalCursorYOffset = ( SCREEN_HEIGHT - gsVIEWPORT_WINDOW_END_Y );
+					gsGlobalCursorYOffset = ( gsCanvasBottomY - gsVIEWPORT_WINDOW_END_Y );
 					SetCurrentCursorFromDatabase( gUICursors[ guiNewUICursor ].usFreeCursorName );
 
 					gfViewPortAdjustedForSouth = TRUE;
@@ -1021,7 +1022,7 @@ void SetUIMouseCursor( )
 				// Define region for viewport
 				MSYS_RemoveRegion( &gViewportRegion );
 
-				MSYS_DefineRegion( &gViewportRegion, 0, 0 ,gsVIEWPORT_END_X, gsVIEWPORT_WINDOW_END_Y, MSYS_PRIORITY_NORMAL,
+				MSYS_DefineRegion( &gViewportRegion, __max( (INT32)gsVIEWPORT_START_X, 0 ), __max( (INT32)gsVIEWPORT_START_Y, 0 ), gsVIEWPORT_END_X, gsVIEWPORT_WINDOW_END_Y, MSYS_PRIORITY_NORMAL,
 					VIDEO_NO_CURSOR, MSYS_NO_CALLBACK, MSYS_NO_CALLBACK );
 
 				// Adjust where we blit our cursor!
@@ -5831,8 +5832,8 @@ void GetGridNoScreenXY( INT32 sGridNo, INT16 *pScreenX, INT16 *pScreenY )
 
 	FromCellToScreenCoordinates( sOffsetX, sOffsetY, &sTempX_S, &sTempY_S );
 
-	sScreenX = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) + (INT16)sTempX_S;
-	sScreenY = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + (INT16)sTempY_S;
+	sScreenX = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) + (INT16)sTempX_S;
+	sScreenY = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + (INT16)sTempY_S;
 
 	// Adjust for offset position on screen
 	sScreenX -= gsRenderWorldOffsetX;

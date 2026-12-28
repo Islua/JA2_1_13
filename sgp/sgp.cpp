@@ -1489,20 +1489,43 @@ static void ApplyScreenResolution( vfs::PropertyContainer& oProps, INT32 iWindow
 	SCREEN_WIDTH = iResX;
 	SCREEN_HEIGHT = iResY;
 
-	iScreenWidthOffset = (SCREEN_WIDTH - 640) / 2;
-	iScreenHeightOffset = (SCREEN_HEIGHT - 480) / 2;
-
 	// Shared letterbox math (ScreenPresets.h): design canvas centered in the
 	// window; class follows the enum-ordering rule (640/800/1024 class).
 	// Compute via signed temporaries - the UINT16 globals would wrap negatives.
 	INT32 iXOffset = 0;
 	INT32 iYOffset = 0;
 	sgp::GetLetterboxOffsets( iResolution, iResX, iResY, iXOffset, iYOffset );
+
+	// 4K plan Wave 3 correction (visual pass 2026-12-28): the wide-class X
+	// derivation (xResSize = 1920 at 4K) was tried and reverted. The classic
+	// screens mix a 1024-wide backdrop drawn at xResOffset with a 640-wide
+	// control column at iScreenWidthOffset; they are authored against the
+	// *1024 letterbox canvas* centered in the window. A 1920 canvas moved the
+	// backdrop to the window edge while the column stayed window-centered -
+	// the GIO "start game" screen ended up offset right of its background.
+	// Wide-class anchoring must arrive together with wide-class art (wave 6),
+	// not ahead of it. Classic letterbox math is restored for all presets.
 	xResOffset = static_cast<UINT16>( iXOffset );
 	yResOffset = static_cast<UINT16>( iYOffset );
 
 	xResSize = (iResX - 2 * iXOffset);		// one of the following: 1024 or 800 or 640
-	yResSize = (iResY - 2 * iYOffset);		// one of the follownig: 768 or 600 or 480
+	yResSize = (iResY - 2 * iYOffset);		// one of the following: 768 or 600 or 480
+
+	// Clamped canvas edges for UI anchors: identical to the raw canvas edge for
+	// letterboxed presets, but stays inside the window on overflow presets.
+	gsCanvasRightX  = static_cast<INT16>( __min( (INT32)xResOffset + (INT32)xResSize, iResX ) );
+	gsCanvasBottomY = static_cast<INT16>( __min( (INT32)yResOffset + (INT32)yResSize, iResY ) );
+
+	// The 640-wide centering convention (iScreenWidthOffset = (W-640)/2, used
+	// by ~318 consumer sites for laptop/dialog art authored 640 wide) centers
+	// INSIDE the design canvas, not the window: the classic screens pair a
+	// 1024-wide backdrop (drawn at xResOffset/yResOffset) with a 640-wide
+	// control column, and that column must stay inside the backdrop. The
+	// formula is bit-identical to the historical (W-640)/2 for every classic
+	// preset (letterbox border is symmetric), but keeps the column centered
+	// on 4K-class windows where the letterbox canvas drifts off-center.
+	iScreenWidthOffset  = static_cast<INT16>( xResOffset + (xResSize - 640) / 2 );
+	iScreenHeightOffset = static_cast<INT16>( yResOffset + (yResSize - 480) / 2 );
 }
 
 void GetRuntimeSettings( )

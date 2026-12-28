@@ -853,8 +853,8 @@ void RenderTopmostTacticalInterface( )
 
 						FromCellToScreenCoordinates( sOffsetX, sOffsetY, &sTempX_S, &sTempY_S );
 
-						sX = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) + sTempX_S;
-						sY = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + sTempY_S;
+						sX = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) + sTempX_S;
+						sY = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + sTempY_S;
 
 						// Adjust for offset position on screen
 						sX -= gsRenderWorldOffsetX;

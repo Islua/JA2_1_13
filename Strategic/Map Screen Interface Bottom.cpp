@@ -2154,6 +2154,14 @@ void ChangeCurrentMapscreenMessageIndex( UINT8 ubNewMessageIndex )
 
 void InitMapScreenInterfaceBottomCoords( void )
 {
+	// 4K plan Wave 3: the panel must anchor to the letterbox CANVAS bottom,
+	// not the window bottom. On the classic path SCREEN_HEIGHT - N places the
+	// strip in the bottom letterbox band (invisible) for e.g. 4K windows.
+	// Bit-identical to the old math for every full-canvas preset (offset 0);
+	// the widescreen branch is unchanged because its 1280x720 art is authored
+	// against the window-sized 720p canvas (legacy pin).
+	const INT16 sCanvasBottomY = gsCanvasBottomY;	// clamped: stays inside window on overflow presets
+
 	if (isWidescreenUI())
 	{
 		UI_BOTTOM.Region = { 0, (SCREEN_HEIGHT - 116), 1280, 116 };
@@ -2190,7 +2198,7 @@ void InitMapScreenInterfaceBottomCoords( void )
 	}
 	else
 	{
-		UI_BOTTOM.Region = { xResOffset, (SCREEN_HEIGHT - 121), xResSize, 121 };
+		UI_BOTTOM.Region = { xResOffset, static_cast<INT16>(sCanvasBottomY - 121), xResSize, 121 };
 		const auto x = UI_BOTTOM.Region.x;
 		const auto y = UI_BOTTOM.Region.y;
 		const auto width = UI_BOTTOM.Region.width;

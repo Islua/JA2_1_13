@@ -142,6 +142,13 @@ UINT32 MainGameScreenInit(void)
  */
 	pDestBuf = LockVideoSurface( FRAME_BUFFER, &uiDestPitchBYTES );
 	gpZBuffer=InitZBuffer( uiDestPitchBYTES, SCREEN_HEIGHT);
+	// S2: remember the real pitch so every Z clear/restore path agrees with
+	// the allocation even when the backend returns a padded (non-packed) pitch.
+	gsZBufferPitchBYTES = uiDestPitchBYTES;
+	// S3: allocation budget log (4K plan P2) - frame/back/save/Z are allocated
+	// together at init; one line catches any regression to a larger resolution
+	// class or an added full-screen surface.
+	DebugMsg( TOPIC_JA2, DBG_LEVEL_3, String( "Screen surfaces: %u x %u, pitch %u B (~%u MB each for frame/back/save/Z)", SCREEN_WIDTH, SCREEN_HEIGHT, uiDestPitchBYTES, (uiDestPitchBYTES * SCREEN_HEIGHT) / (1024 * 1024) ) );
 	UnLockVideoSurface( FRAME_BUFFER);
 
 	InitializeBackgroundRects();

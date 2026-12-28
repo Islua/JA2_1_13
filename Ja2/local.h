@@ -35,6 +35,9 @@ extern UINT16 yResOffset;
 extern UINT16 xResSize;		// 640 / 800 / 1024
 extern UINT16 yResSize;		// 480 / 600 / 768
 
+extern INT16 gsCanvasRightX;	// min(xResOffset + xResSize, SCREEN_WIDTH)
+extern INT16 gsCanvasBottomY;	// min(yResOffset + yResSize, SCREEN_HEIGHT)
+
 typedef enum
 {
 	// The 640x480 resolution should always be the FIRST entry in this enum

@@ -670,8 +670,8 @@ void GetSoldierScreenPos( SOLDIERTYPE *pSoldier, INT16 *psScreenX, INT16 *psScre
 
 		//pTrav = &(gAnimSurfaceDatabase[ usAnimSurface ].hVideoObject->pETRLEObject[ pSoldier->usAniFrame ] );
 
-		sMercScreenX = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) + (INT16)dTempX_S;
-		sMercScreenY = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + (INT16)dTempY_S;
+		sMercScreenX = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) + (INT16)dTempX_S;
+		sMercScreenY = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + (INT16)dTempY_S;
 
 		// Adjust starting screen coordinates
 		sMercScreenX	-= gsRenderWorldOffsetX;
@@ -717,8 +717,8 @@ void GetSoldierTRUEScreenPos( SOLDIERTYPE *pSoldier, INT16 *psScreenX, INT16 *ps
 
 		FloatFromCellToScreenCoordinates( dOffsetX, dOffsetY, &dTempX_S, &dTempY_S );
 
-		sMercScreenX = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) + (INT16)dTempX_S;
-		sMercScreenY = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + (INT16)dTempY_S;
+		sMercScreenX = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) + (INT16)dTempX_S;
+		sMercScreenY = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + (INT16)dTempY_S;
 
 		// Adjust starting screen coordinates
 		sMercScreenX	-= gsRenderWorldOffsetX;
@@ -1020,8 +1020,8 @@ void GetGridNoScreenPos( INT32 sGridNo, UINT8 ubLevel, INT16 *psScreenX, INT16 *
 
 		FloatFromCellToScreenCoordinates( dOffsetX, dOffsetY, &dTempX_S, &dTempY_S );
 
-		sScreenX = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) + (INT16)dTempX_S;
-		sScreenY = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + (INT16)dTempY_S;
+		sScreenX = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) + (INT16)dTempX_S;
+		sScreenY = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + (INT16)dTempY_S;
 
 		// Adjust starting screen coordinates
 		sScreenX	-= gsRenderWorldOffsetX;

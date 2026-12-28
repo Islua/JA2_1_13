@@ -1393,11 +1393,15 @@ void InitNewInventorySystem( )
 	else
 		INTERFACE_WIDTH			= 1024;
 
-	INTERFACE_START_X		= (SCREEN_WIDTH - INTERFACE_WIDTH)/2;
+	// 4K plan Wave 3 (interim): anchor the tactical UI to the letterbox
+	// canvas (centered 1024x768 class box), not the window. The 3D world is
+	// canvas-framed via InitializeViewPort. Bit-identical for every
+	// full-canvas preset (offsets are 0 there).
+	INTERFACE_START_X		= xResOffset + (xResSize - INTERFACE_WIDTH)/2;
 	INTERFACE_HEIGHT		= 120;
 	INV_INTERFACE_HEIGHT	= 200;
-	INTERFACE_START_Y		= ( SCREEN_HEIGHT - INTERFACE_HEIGHT );
-	INV_INTERFACE_START_Y	= ( SCREEN_HEIGHT - INV_INTERFACE_HEIGHT );
+	INTERFACE_START_Y		= ( gsCanvasBottomY - INTERFACE_HEIGHT );
+	INV_INTERFACE_START_Y	= ( gsCanvasBottomY - INV_INTERFACE_HEIGHT );
 }
 
 // CHRISL: New functions to define initial settings for Old Inventory system
@@ -1410,11 +1414,12 @@ void InitOldInventorySystem( )
 	else
 		INTERFACE_WIDTH			= 1024;
 
-	INTERFACE_START_X		= (SCREEN_WIDTH - INTERFACE_WIDTH)/2;
+	// 4K plan Wave 3 (interim): canvas-anchored, see InitNewInventorySystem.
+	INTERFACE_START_X		= xResOffset + (xResSize - INTERFACE_WIDTH)/2;
 	INTERFACE_HEIGHT		= 120;
 	INV_INTERFACE_HEIGHT	= 140;
-	INTERFACE_START_Y		= ( SCREEN_HEIGHT - INTERFACE_HEIGHT );
-	INV_INTERFACE_START_Y	= ( SCREEN_HEIGHT - INV_INTERFACE_HEIGHT );
+	INTERFACE_START_Y		= ( gsCanvasBottomY - INTERFACE_HEIGHT );
+	INV_INTERFACE_START_Y	= ( gsCanvasBottomY - INV_INTERFACE_HEIGHT );
 }
 
 // CHRISL: These functions will setup inventory panel coords based on game options
@@ -1539,7 +1544,9 @@ BOOLEAN InitializeSMPanelCoordsOld()
 	{
 		INTERFACE_CLOCK_X = SCREEN_WIDTH - xResOffset - 86;
 	}
-	INTERFACE_CLOCK_Y		= SCREEN_HEIGHT - 24;
+	// 4K plan Wave 3: canvas-bottom anchor (see InitNewInventorySystem); matches
+	// the canvas-relative X of the clock/panel set above.
+	INTERFACE_CLOCK_Y		= gsCanvasBottomY - 24;
 	LOCATION_NAME_X			=	xResOffset + (xResSize - 92);
 	LOCATION_NAME_Y			= ( 65	+ INTERFACE_START_Y	);
 	
@@ -1906,7 +1913,8 @@ BOOLEAN InitializeSMPanelCoordsNew()
 	{
 		INTERFACE_CLOCK_X		= SCREEN_WIDTH - xResOffset - 86;
 	}
-	INTERFACE_CLOCK_Y		= SCREEN_HEIGHT - 24;
+	// 4K plan Wave 3: canvas-bottom anchor, see InitNewInventorySystem.
+	INTERFACE_CLOCK_Y		= gsCanvasBottomY - 24;
 	LOCATION_NAME_X			= xResOffset + (xResSize - 92);
 	LOCATION_NAME_Y			= ( 89	+ INTERFACE_START_Y	);
 
@@ -2048,7 +2056,7 @@ BOOLEAN InitializeSMPanel(	)
 	// INIT viewport region
 	// Set global mouse regions for SM panel
 	// Define region for viewport
-	MSYS_DefineRegion( &gViewportRegion, 0, 0 ,gsVIEWPORT_END_X, gsVIEWPORT_WINDOW_END_Y, MSYS_PRIORITY_NORMAL, VIDEO_NO_CURSOR, MSYS_NO_CALLBACK, MSYS_NO_CALLBACK );
+	MSYS_DefineRegion( &gViewportRegion, __max( (INT32)gsVIEWPORT_START_X, 0 ), __max( (INT32)gsVIEWPORT_START_Y, 0 ), gsVIEWPORT_END_X, gsVIEWPORT_WINDOW_END_Y, MSYS_PRIORITY_NORMAL, VIDEO_NO_CURSOR, MSYS_NO_CALLBACK, MSYS_NO_CALLBACK );
 
 	// Create buttons
 	CHECKF( CreateSMPanelButtons( ) );
@@ -2841,7 +2849,9 @@ void RenderSMPanel( BOOLEAN *pfDirty )
 			// reset to frame buffer!
 			SetFontDestBuffer( FRAME_BUFFER, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, FALSE );
 
-			RestoreExternBackgroundRect( INTERFACE_START_X, INV_INTERFACE_START_Y, SCREEN_WIDTH - INTERFACE_START_X , INV_INTERFACE_HEIGHT );
+			// Restore width stops at the letterbox canvas right edge (SCREEN_WIDTH - xResOffset),
+			// not the window edge, so the panel row never bleeds into the right bar.
+			RestoreExternBackgroundRect( INTERFACE_START_X, INV_INTERFACE_START_Y, (SCREEN_WIDTH - xResOffset) - INTERFACE_START_X , INV_INTERFACE_HEIGHT );
 			
 			RenderSoldierFace( gpSMCurrentMerc, SM_SELMERC_FACE_X, SM_SELMERC_FACE_Y, TRUE );
 		}
@@ -5165,7 +5175,7 @@ BOOLEAN InitializeTEAMPanel(	)
 	// INit viewport region
 	// Set global mouse regions
 	// Define region for viewport
-	MSYS_DefineRegion( &gViewportRegion, 0, 0 ,gsVIEWPORT_END_X, gsVIEWPORT_WINDOW_END_Y, MSYS_PRIORITY_NORMAL, VIDEO_NO_CURSOR, MSYS_NO_CALLBACK, MSYS_NO_CALLBACK );
+	MSYS_DefineRegion( &gViewportRegion, __max( (INT32)gsVIEWPORT_START_X, 0 ), __max( (INT32)gsVIEWPORT_START_Y, 0 ), gsVIEWPORT_END_X, gsVIEWPORT_WINDOW_END_Y, MSYS_PRIORITY_NORMAL, VIDEO_NO_CURSOR, MSYS_NO_CALLBACK, MSYS_NO_CALLBACK );
 
 	// Load interface panels
 	vs_desc.fCreateFlags = VSURFACE_CREATE_FROMFILE | VSURFACE_SYSTEM_MEM_USAGE;
@@ -5232,7 +5242,7 @@ BOOLEAN InitializeTEAMPanel(	)
 
 	// Set viewports
 	// Define region for panel
-	MSYS_DefineRegion( &gTEAM_PanelRegion, 0, gsVIEWPORT_END_Y ,SCREEN_WIDTH, SCREEN_HEIGHT, MSYS_PRIORITY_NORMAL,
+	MSYS_DefineRegion( &gTEAM_PanelRegion, __max( (INT32)gsVIEWPORT_START_X, 0 ), __max( (INT32)gsVIEWPORT_END_Y, 0 ), gsVIEWPORT_END_X, gsCanvasBottomY, MSYS_PRIORITY_NORMAL,
 						CURSOR_NORMAL, MSYS_NO_CALLBACK, MSYS_NO_CALLBACK );
 
 	for ( posIndex = 0, cnt = 0; cnt < gGameOptions.ubSquadSize; cnt++, posIndex +=2 )
@@ -5356,7 +5366,8 @@ void RenderTEAMPanel( BOOLEAN fDirty )
 
 		// Blit video surface
 		BltVideoObjectFromIndex( guiSAVEBUFFER, guiTEAMPanel, 0, INTERFACE_START_X, INTERFACE_START_Y, VO_BLT_SRCTRANSPARENCY, NULL );
-		RestoreExternBackgroundRect( INTERFACE_START_X, INTERFACE_START_Y, SCREEN_WIDTH - INTERFACE_START_X , INTERFACE_HEIGHT );
+		// Canvas-bounded restore width, see SM-panel sibling above.
+		RestoreExternBackgroundRect( INTERFACE_START_X, INTERFACE_START_Y, (SCREEN_WIDTH - xResOffset) - INTERFACE_START_X , INTERFACE_HEIGHT );
 
 		// LOOP THROUGH ALL MERCS ON TEAM PANEL
 		for ( cnt = 0, posIndex = 0; cnt < gGameOptions.ubSquadSize; cnt++, posIndex+= 2 )

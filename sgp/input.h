@@ -120,6 +120,10 @@ extern BOOLEAN	gfKeyState[256];	// TRUE = Pressed, FALSE = Not Pressed
 
 extern INT16	gusMouseXPos;		// X position of the mouse on screen
 extern INT16	gusMouseYPos;		// y position of the mouse on screen
+// P1/Wave-2 shim: logical design-canvas mouse position (physical coords are
+// still authoritative until Wave 3 consumer migration completes).
+extern INT16	gusMouseLogicalXPos;
+extern INT16	gusMouseLogicalYPos;
 extern INT16 gsMouseWheelDeltaValue;//dnl ch4 210909
 extern BOOLEAN	gfLeftButtonState;	// TRUE = Pressed, FALSE = Not Pressed
 extern BOOLEAN	gfRightButtonState; // TRUE = Pressed, FALSE = Not Pressed

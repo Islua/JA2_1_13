@@ -3659,7 +3659,7 @@ void ClearInterface( )
 	MSYS_ChangeRegionCursor( &gUserTurnRegion , VIDEO_NO_CURSOR );
 
 	// Remove special thing for south arrow...
-	if ( gsGlobalCursorYOffset == ( SCREEN_HEIGHT - gsVIEWPORT_WINDOW_END_Y ) )
+	if ( gsGlobalCursorYOffset == ( gsCanvasBottomY - gsVIEWPORT_WINDOW_END_Y ) )
 	{
 		SetCurrentCursorFromDatabase( VIDEO_NO_CURSOR );
 	}
@@ -5001,7 +5001,9 @@ void HandleTopMessages( )
 
 		// Set redner viewport value
 		//* ddd gsVIEWPORT_WINDOW_START_Y = 20;
-		gsVIEWPORT_WINDOW_START_Y = HEIGHT_PROGRESSBAR;
+		// Top strip sits at the window top; with a letterboxed canvas the world band still
+		// starts at the canvas top since the strip never overlaps the canvas.
+		gsVIEWPORT_WINDOW_START_Y = yResOffset > HEIGHT_PROGRESSBAR ? yResOffset : HEIGHT_PROGRESSBAR;
 
 		// Check if we have scrolled...
 		if ( gTopMessage.sWorldRenderX != gsRenderCenterX || gTopMessage.sWorldRenderY != gsRenderCenterY )
@@ -5056,7 +5058,7 @@ void HandleTopMessages( )
 	else
 	{
 		// Set redner viewport value
-	gsVIEWPORT_WINDOW_START_Y = 0;
+	gsVIEWPORT_WINDOW_START_Y = yResOffset;
 	}
 }
 
@@ -5074,7 +5076,7 @@ void EndTopMessage( )
 		{
 			// We are....
 			// Re-render our strip and then copy to the save buffer...
-			gsVIEWPORT_WINDOW_START_Y = 0;
+			gsVIEWPORT_WINDOW_START_Y = yResOffset;
 			gTacticalStatus.fInTopMessage = FALSE;
 
 			SetRenderFlags( RENDER_FLAG_FULL );
@@ -5741,8 +5743,8 @@ void RenderTopmostMultiPurposeLocator( )
 	// Calculate guy's position
 	FloatFromCellToScreenCoordinates( dOffsetX, dOffsetY, &dTempX_S, &dTempY_S );
 
-	sXPos = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) + (INT16)dTempX_S;
-	sYPos = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + (INT16)dTempY_S - gpWorldLevelData[ gsMultiPurposeLocatorGridNo ].sHeight;
+	sXPos = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) + (INT16)dTempX_S;
+	sYPos = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + (INT16)dTempY_S - gpWorldLevelData[ gsMultiPurposeLocatorGridNo ].sHeight;
 
 	// Adjust for offset position on screen
 	sXPos -= gsRenderWorldOffsetX;

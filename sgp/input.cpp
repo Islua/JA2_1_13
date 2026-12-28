@@ -17,6 +17,7 @@
 	#include "english.h"
 		#include "video.h"
 	#include "local.h"
+	#include "ScreenPresets.h"
 
 
 // Make sure to refer to the translation table which is within one of the following files (depending
@@ -70,6 +71,14 @@ BOOLEAN gfX2ButtonState;
 
 INT16	 gusMouseXPos;					// X position of the mouse on screen
 INT16	 gusMouseYPos;					// y position of the mouse on screen
+
+// P1/Wave-2 shim: logical (design-canvas) mouse position, computed at the
+// single input choke point from the physical window coords. The physical
+// globals stay authoritative until every consumer migrates (Wave 3); new
+// screen code should read the logical pair so it is scale/aspect-aware
+// from the start. See sgp/ScreenPresets.h UiPhysicalToLogicalX/Y.
+INT16	 gusMouseLogicalXPos = 0;
+INT16	 gusMouseLogicalYPos = 0;
 
 // The queue structures are used to track input events using queued events
 
@@ -137,6 +146,13 @@ LRESULT CALLBACK MouseHandler(int Code, WPARAM wParam, LPARAM lParam)
 	ScreenToClient( ghWindow, &mpos);
 	gusMouseXPos = (INT16)mpos.x;
 	gusMouseYPos = (INT16)mpos.y;
+
+	// P1/Wave-2: mirror the physical position into logical design-canvas
+	// coordinates at the single choke point. Physical globals remain the
+	// source of truth until Wave 3 migrates consumers screen by screen.
+	gusMouseLogicalXPos = (INT16)sgp::UiPhysicalToLogicalX( iResolution, SCREEN_WIDTH, SCREEN_HEIGHT, gusMouseXPos );
+	gusMouseLogicalYPos = (INT16)sgp::UiPhysicalToLogicalY( iResolution, SCREEN_WIDTH, SCREEN_HEIGHT, gusMouseYPos );
+
 	uiParam = gusMouseYPos;
 	uiParam = uiParam << 16;
 	uiParam = uiParam | gusMouseXPos;

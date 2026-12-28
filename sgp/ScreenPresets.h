@@ -187,6 +187,163 @@ namespace sgp
 		}
 	}
 
+	// Stopper S1 (4K plan, decision 4): window sizes of this class are pinned
+	// to windowed presentation when the in-tree DDraw path would have to set
+	// exclusive fullscreen - most adapters refuse 3840x2160-class exclusive
+	// modes at the engine's 16 bpp, and the old failure path killed the
+	// process. Threshold per the 2026-12-28 session decision: width >= 3840
+	// OR height >= 2160 (covers presets 25, 28, 29, 30; 2560-class stays
+	// exclusive). With cnc-ddraw present the pin does NOT fire - the wrapper
+	// owns presentation and never truly goes exclusive.
+	// Inputs:  iScreenWidth/iScreenHeight - effective window pixel size.
+	// Outputs: true when exclusive fullscreen must not be attempted in-tree.
+	inline constexpr int WINDOWED_PIN_MIN_WIDTH  = 3840;
+	inline constexpr int WINDOWED_PIN_MIN_HEIGHT = 2160;
+
+	inline bool RequiresWindowedPresentation(int iScreenWidth, int iScreenHeight)
+	{
+		return iScreenWidth >= WINDOWED_PIN_MIN_WIDTH ||
+			   iScreenHeight >= WINDOWED_PIN_MIN_HEIGHT;
+	}
+
+	// ---------------------------------------------------------------------
+	// Aspect-aware design-canvas contract (Wave 2 / P1, decision 5).
+	//
+	// The letterbox classes above are aspect-blind: every preset >= 1024x768
+	// gets the same 1024x768 canvas. The contract below adds a *wide* design
+	// class (decision 5 + 2026-12-28 session decision: 1920x1080 logical
+	// canvas) so 16:9-class windows anchor against a canvas that matches
+	// their aspect instead of side-barred 4:3. Pure math only - no consumer
+	// reads these yet (Wave 3 migrates call sites; shims stay until then).
+	//
+	// Presentation model: the logical canvas is drawn 1:1 (engine coordinates
+	// are logical), centered in the window, optionally integer-upscaled by
+	// cnc-ddraw (RENDER_SCALE / Target A). Physical -> logical mapping:
+	//   logical = (physical - offset) / scale,  offset/scale derived below.
+	// ---------------------------------------------------------------------
+
+	inline constexpr int WIDE_DESIGN_WIDTH  = 1920;	// decision 2026-12-28
+	inline constexpr int WIDE_DESIGN_HEIGHT = 1080;
+	inline constexpr int WIDE_DESIGN_MIN_WIDTH = 1600;	// below this stay classic (720p/768-class keep their look + 1280x720 art branch)
+
+	// Design-class index: 0/1/2 = classic (GetCanvasClass), 3 = wide 1920x1080.
+	// Wide applies to 1024-class-and-up windows that are either 4K-class in
+	// size (same thresholds as the S1 pin) or 16:9+ with enough width.
+	// Inputs:  iId - effective SCREEN_RESOLUTION; iScreenWidth/iScreenHeight - window px.
+	// Outputs: class index 0..3.
+	inline int GetDesignClass(int iId, int iScreenWidth, int iScreenHeight)
+	{
+		if (GetCanvasClass(iId) < 2)
+		{
+			return GetCanvasClass(iId);	// 640/800-class presets never go wide
+		}
+
+		const bool b4KClass = RequiresWindowedPresentation(iScreenWidth, iScreenHeight);
+		const bool bWide169 = iScreenWidth >= WIDE_DESIGN_MIN_WIDTH &&
+			(int64_t)iScreenWidth * 9 >= (int64_t)iScreenHeight * 16;
+
+		return (b4KClass || bWide169) ? 3 : 2;
+	}
+
+	// Logical design-canvas size for a window.
+	// Inputs:  iId, iScreenWidth, iScreenHeight - as above.
+	// Outputs: canvas width/height in logical px.
+	inline int UiLogicalWidth(int iId, int iScreenWidth, int iScreenHeight)
+	{
+		switch (GetDesignClass(iId, iScreenWidth, iScreenHeight))
+		{
+		case 0:  return 640;
+		case 1:  return 800;
+		case 3:  return WIDE_DESIGN_WIDTH;
+		default: return 1024;
+		}
+	}
+
+	inline int UiLogicalHeight(int iId, int iScreenWidth, int iScreenHeight)
+	{
+		switch (GetDesignClass(iId, iScreenWidth, iScreenHeight))
+	{
+		case 0:  return 480;
+		case 1:  return 600;
+		case 3:  return WIDE_DESIGN_HEIGHT;
+		default: return 768;
+		}
+	}
+
+	// Integer presentation scale of the logical canvas inside the window:
+	// the largest s >= 1 with canvas*s fitting both window dimensions, i.e.
+	// what RENDER_SCALE (Target A) integer-upscale would use. 1 = 1:1.
+	// Inputs:  iId, iScreenWidth, iScreenHeight - as above.
+	// Outputs: scale factor >= 1.
+	inline int UiPresentationScale(int iId, int iScreenWidth, int iScreenHeight)
+	{
+		const int w = UiLogicalWidth(iId, iScreenWidth, iScreenHeight);
+		const int h = UiLogicalHeight(iId, iScreenWidth, iScreenHeight);
+
+		int sX = iScreenWidth / w;
+		int sY = iScreenHeight / h;
+		int s = (sX < sY) ? sX : sY;
+		return (s < 1) ? 1 : s;	// undersized windows: legacy overflow behaviour
+	}
+
+	// Centered logical->physical mapping. Offsets may go negative on windows
+	// smaller than the canvas (same legacy tolerance as GetLetterboxOffsets).
+	// Inputs:  iId/iScreenWidth/iScreenHeight - as above; iLogicalX/Y - logical canvas px.
+	// Outputs: physical window px.
+	inline int UiLogicalToPhysicalX(int iId, int iScreenWidth, int iScreenHeight, int iLogicalX)
+	{
+		const int s = UiPresentationScale(iId, iScreenWidth, iScreenHeight);
+		const int ox = (iScreenWidth - UiLogicalWidth(iId, iScreenWidth, iScreenHeight) * s) / 2;
+		return ox + iLogicalX * s;
+	}
+
+	inline int UiLogicalToPhysicalY(int iId, int iScreenWidth, int iScreenHeight, int iLogicalY)
+	{
+		const int s = UiPresentationScale(iId, iScreenWidth, iScreenHeight);
+		const int oy = (iScreenHeight - UiLogicalHeight(iId, iScreenWidth, iScreenHeight) * s) / 2;
+		return oy + iLogicalY * s;
+	}
+
+	// Physical->logical inverse (floor division; negative physical coords
+	// clamp to the canvas edge rather than wrapping - inputs outside the
+	// canvas are out-of-contract and callers must range-check first).
+	// Inputs:  iId/iScreenWidth/iScreenHeight - as above; iPhysicalX/Y - window px.
+	// Outputs: logical canvas px.
+	inline int UiPhysicalToLogicalX(int iId, int iScreenWidth, int iScreenHeight, int iPhysicalX)
+	{
+		const int s = UiPresentationScale(iId, iScreenWidth, iScreenHeight);
+		const int ox = (iScreenWidth - UiLogicalWidth(iId, iScreenWidth, iScreenHeight) * s) / 2;
+		int v = (iPhysicalX - ox) / s;
+		return (v < 0) ? 0 : v;
+	}
+
+	inline int UiPhysicalToLogicalY(int iId, int iScreenWidth, int iScreenHeight, int iPhysicalY)
+	{
+		const int s = UiPresentationScale(iId, iScreenWidth, iScreenHeight);
+		const int oy = (iScreenHeight - UiLogicalHeight(iId, iScreenWidth, iScreenHeight) * s) / 2;
+		int v = (iPhysicalY - oy) / s;
+		return (v < 0) ? 0 : v;
+	}
+
+	// Widescreen-UI layout predicate (P1: replaces mapscreen.cpp's hard-coded
+	// `iResolution == _1280x720`).
+	//
+	// Pinned to the legacy 720p equality (2026-12-28): the interim 4K opening
+	// was reverted after the visual pass. The ~295 isWidescreenUI() consumers
+	// select *_1280x720 art and hardcode window-width coordinates (e.g.
+	// "UI_BOTTOM.Region = { 0, SCREEN_HEIGHT-116, 1280, 116 }"), so firing the
+	// wide branch at 4K without wide-class art misplaces the layouts (same
+	// root cause as the reverted wide-X canvas derivation in sgp.cpp). The
+	// gate re-opens together with the wave-6 wide-art migration, per preset
+	// class, verified visually.
+	// Inputs:  iId, iScreenWidth, iScreenHeight - as above.
+	// Outputs: true when the widescreen strategic/tactical layout applies.
+	inline bool IsWidescreenUILayout(int iId, int iScreenWidth, int iScreenHeight)
+	{
+		(void)iScreenWidth; (void)iScreenHeight;
+		return iId == 4;	// _1280x720 (legacy pin)
+	}
+
 	// Options-screen resolution cycle. Members in order:
 	// 800x600 -> 1024x768 -> 1280x720 -> 1600x900 -> 1920x1080 ->
 	// 2560x1440 -> 3440x1440 -> 3840x2160 -> wrap.

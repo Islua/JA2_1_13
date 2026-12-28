@@ -36,6 +36,14 @@ BOOLEAN fWallBloodGraphicInit = FALSE;
 extern	CHAR8	gDebugStr[128];
 extern	BOOLEAN fLandLayerDirty	= TRUE;
 
+// Letterbox design-canvas geometry (defined in Ja2/Screens.cpp, declared in Ja2/local.h).
+// The tactical viewport is anchored to this canvas instead of the raw window, so at
+// letterboxed resolutions (e.g. 4K preset 25) the world renders inside the canvas.
+extern	UINT16	xResOffset;
+extern	UINT16	yResOffset;
+extern	UINT16	xResSize;
+extern	UINT16	yResSize;
+
 extern	INT16	gsVIEWPORT_START_X;
 extern	INT16	gsVIEWPORT_START_Y;
 extern	INT16	gsVIEWPORT_END_Y;
@@ -44,6 +52,7 @@ extern	INT16	gsVIEWPORT_WINDOW_START_Y;
 extern	INT16	gsVIEWPORT_END_X;
 
 UINT16	*gpZBuffer				= NULL;
+UINT32	gsZBufferPitchBYTES		= 0;	// S2: real Z-buffer pitch, set at allocation
 BOOLEAN gfTagAnimatedTiles		= TRUE;
 
 INT16	gsCurrentGlowFrame		= 0;
@@ -1380,7 +1389,12 @@ static void RenderTiles(UINT32 uiFlags, INT32 iStartPointX_M, INT32 iStartPointY
 	BOOLEAN			bItemOutline;
 	UINT16			usOutlineColor = 0;
 
-	static			INT32				iTileMapPos[500];
+	// 4K plan P2: row index list capacity guard. A render row can never span
+	// more than this many tiles at any resolution the engine can reach
+	// (500 * 40px = 20,000px), but the fills below are indexed by a position
+	// loop that is not derived from this capacity.
+	static const INT32 iTileMapPosCap = 500;
+	static			INT32				iTileMapPos[iTileMapPosCap];
 	INT32			uiMapPosIndex;
 	UINT8				bBlitClipVal;
 	INT8				bItemCount, bVisibleItemCount;
@@ -1475,7 +1489,8 @@ static void RenderTiles(UINT32 uiFlags, INT32 iStartPointX_M, INT32 iStartPointY
 		// Build tile index list
 		do
 		{
-			iTileMapPos[uiMapPosIndex] = FASTMAPROWCOLTOPOS(iTempPosY_M, iTempPosX_M);
+			if (uiMapPosIndex < iTileMapPosCap)
+				iTileMapPos[uiMapPosIndex] = FASTMAPROWCOLTOPOS(iTempPosY_M, iTempPosX_M);
 
 			iTempPosX_S += 40;
 			iTempPosX_M++;
@@ -1515,7 +1530,10 @@ static void RenderTiles(UINT32 uiFlags, INT32 iStartPointX_M, INT32 iStartPointY
 				do
 				{
 
-					uiTileIndex = iTileMapPos[uiMapPosIndex];
+					// Mirror of the fill loop's guard: past capacity the sentinel
+					// fails TileIsOutOfBounds, so the column is skipped instead of
+					// reading whatever the static array happens to hold.
+					uiTileIndex = (uiMapPosIndex < iTileMapPosCap) ? iTileMapPos[uiMapPosIndex] : MAX_MAP_POS;
 					uiMapPosIndex++;
 
 					//if ( 0 )					
@@ -1802,8 +1820,8 @@ static void RenderTiles(UINT32 uiFlags, INT32 iStartPointX_M, INT32 iStartPointY
 										// Calculate guy's position
 										FloatFromCellToScreenCoordinates(dOffsetX, dOffsetY, &dTempX_S, &dTempY_S);
 
-										sXPos = ((gsVIEWPORT_END_X - gsVIEWPORT_START_X) / 2) + (INT16)dTempX_S;
-										sYPos = ((gsVIEWPORT_END_Y - gsVIEWPORT_START_Y) / 2) + (INT16)dTempY_S - sTileHeight;
+										sXPos = ((gsVIEWPORT_START_X + gsVIEWPORT_END_X) / 2) + (INT16)dTempX_S;
+										sYPos = ((gsVIEWPORT_START_Y + gsVIEWPORT_END_Y) / 2) + (INT16)dTempY_S - sTileHeight;
 
 										// Adjust for offset position on screen
 										sXPos -= gsRenderWorldOffsetX;
@@ -1859,8 +1877,8 @@ static void RenderTiles(UINT32 uiFlags, INT32 iStartPointX_M, INT32 iStartPointY
 
 										FloatFromCellToScreenCoordinates(dOffsetX, dOffsetY, &dTempX_S, &dTempY_S);
 
-										sXPos = ((gsVIEWPORT_END_X - gsVIEWPORT_START_X) / 2) + (INT16)SHORT_ROUND(dTempX_S);
-										sYPos = ((gsVIEWPORT_END_Y - gsVIEWPORT_START_Y) / 2) + (INT16)SHORT_ROUND(dTempY_S);
+										sXPos = ((gsVIEWPORT_START_X + gsVIEWPORT_END_X) / 2) + (INT16)SHORT_ROUND(dTempX_S);
+										sYPos = ((gsVIEWPORT_START_Y + gsVIEWPORT_END_Y) / 2) + (INT16)SHORT_ROUND(dTempY_S);
 
 										// Adjust for offset position on screen
 										sXPos -= gsRenderWorldOffsetX;
@@ -2194,8 +2212,8 @@ static void RenderTiles(UINT32 uiFlags, INT32 iStartPointX_M, INT32 iStartPointY
 								// Calculate guy's position
 								FloatFromCellToScreenCoordinates(dOffsetX, dOffsetY, &dTempX_S, &dTempY_S);
 
-								sXPos = ((gsVIEWPORT_END_X - gsVIEWPORT_START_X) / 2) + (INT16)dTempX_S;
-								sYPos = ((gsVIEWPORT_END_Y - gsVIEWPORT_START_Y) / 2) + (INT16)dTempY_S - sTileHeight;
+								sXPos = ((gsVIEWPORT_START_X + gsVIEWPORT_END_X) / 2) + (INT16)dTempX_S;
+								sYPos = ((gsVIEWPORT_START_Y + gsVIEWPORT_END_Y) / 2) + (INT16)dTempY_S - sTileHeight;
 
 								// Adjust for offset position on screen
 								sXPos -= gsRenderWorldOffsetX;
@@ -3294,8 +3312,11 @@ void ScrollBackground(UINT32 uiDirection, INT16 sScrollXIncrement, INT16 sScroll
 
 	if ( !gfDoVideoScroll )
 	{
-		// Clear z-buffer
-		memset(gpZBuffer, LAND_Z_LEVEL, SCREEN_WIDTH*2* gsVIEWPORT_END_Y );
+		// Clear z-buffer. S2: use the real allocation pitch (gsZBufferPitchBYTES)
+		// like the other two clear sites - SCREEN_WIDTH*2 skews rows whenever
+		// the backend pitch is padded. Fall back to the packed width while the
+		// pitch is unknown (pre-allocation).
+		memset(gpZBuffer, LAND_Z_LEVEL, (gsZBufferPitchBYTES ? gsZBufferPitchBYTES : SCREEN_WIDTH*2) * gsVIEWPORT_END_Y );
 
 		RenderStaticWorldRect( gsVIEWPORT_START_X, gsVIEWPORT_START_Y, gsVIEWPORT_END_X, gsVIEWPORT_END_Y, FALSE );
 
@@ -3534,7 +3555,9 @@ static void RenderStaticWorldRect(INT16 sLeft, INT16 sTop, INT16 sRight, INT16 s
 
 	pDestBuf = LockVideoSurface( FRAME_BUFFER, &uiDestPitchBYTES );
 	Assert( pDestBuf);
-	memset(gpZBuffer, LAND_Z_LEVEL, uiDestPitchBYTES * gsVIEWPORT_END_Y );
+	// S2: clear with the allocation-time pitch (matches the frame-buffer pitch
+	// the Z buffer was created from); fall back to the locked pitch pre-init.
+	memset(gpZBuffer, LAND_Z_LEVEL, (gsZBufferPitchBYTES ? gsZBufferPitchBYTES : uiDestPitchBYTES) * gsVIEWPORT_END_Y );
 	UnLockVideoSurface( FRAME_BUFFER);
 
 
@@ -3640,7 +3663,8 @@ void RenderStaticWorld(  )
 	// Clear z-buffer
 	pDestBuf = LockVideoSurface( FRAME_BUFFER, &uiDestPitchBYTES );
 	Assert( pDestBuf);
-	memset(gpZBuffer, LAND_Z_LEVEL, uiDestPitchBYTES * gsVIEWPORT_END_Y );
+	// S2: clear with the allocation-time pitch (see RenderStaticWorldRect).
+	memset(gpZBuffer, LAND_Z_LEVEL, (gsZBufferPitchBYTES ? gsZBufferPitchBYTES : uiDestPitchBYTES) * gsVIEWPORT_END_Y );
 	UnLockVideoSurface( FRAME_BUFFER);
 
 	FreeBackgroundRectType(BGND_FLAG_ANIMATED);
@@ -4481,17 +4505,23 @@ void InitializeViewPort()
 	gOldClipRect.iRight = SCREEN_WIDTH;
 	gOldClipRect.iBottom = SCREEN_HEIGHT;
 
-	gsVIEWPORT_START_X			= 0;
-	gsVIEWPORT_START_Y			= 0;
-	gsVIEWPORT_WINDOW_START_Y	= 0;
+	// Anchor the world viewport to the letterboxed design canvas, not the window.
+	// INTERFACE_START_Y is canvas-anchored by Init(Old/New)InventorySystem, so the
+	// world band ends exactly at the top of the bottom panel. Classic (unletterboxed)
+	// resolutions have xResOffset/yResOffset == 0 and canvas size == screen size, which
+	// reproduces the old window-based values exactly. All world-projection sites must
+	// therefore use the true center (START+END)/2 rather than the half-span from 0.
+	gsVIEWPORT_START_X			= xResOffset;
+	gsVIEWPORT_START_Y			= yResOffset;
+	gsVIEWPORT_WINDOW_START_Y	= yResOffset;
 	gsVIEWPORT_WINDOW_END_Y		= INTERFACE_START_Y;
-	gsVIEWPORT_END_X			= SCREEN_WIDTH;
+	gsVIEWPORT_END_X			= xResOffset + xResSize;
 	gsVIEWPORT_END_Y			= INTERFACE_START_Y;
 
-	gClippingRect.iLeft		= 0;
-	gClippingRect.iTop		= 0;
-	gClippingRect.iRight	= SCREEN_WIDTH;
-	gClippingRect.iBottom	= SCREEN_HEIGHT - INTERFACE_HEIGHT;
+	gClippingRect.iLeft		= xResOffset;
+	gClippingRect.iTop		= yResOffset;
+	gClippingRect.iRight	= xResOffset + xResSize;
+	gClippingRect.iBottom	= INTERFACE_START_Y;
 }
 
 void InitRenderParams( UINT8 ubRestrictionID )
@@ -8514,8 +8544,10 @@ void CalcRenderParameters(INT16 sLeft, INT16 sTop, INT16 sRight, INT16 sBottom )
 
 	// STEP THREE - determine starting point in world coords
 	// a) Determine where in screen coords to start rendering
-	gsStartPointX_S = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) - (sLeft - VIEWPORT_XOFFSET_S);
-	gsStartPointY_S = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) - (sTop - VIEWPORT_YOFFSET_S);
+	// Distance from viewport CENTER to the render start: (START+END)/2 - sLeft, not the
+	// half-span minus sLeft - that only works when the viewport starts at window origin 0.
+	gsStartPointX_S = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) - (sLeft - VIEWPORT_XOFFSET_S);
+	gsStartPointY_S = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) - (sTop - VIEWPORT_YOFFSET_S);
 
 
 	// b) Convert these distances into world distances
@@ -8573,8 +8605,9 @@ void CalcRenderParameters(INT16 sLeft, INT16 sTop, INT16 sRight, INT16 sBottom )
 
 	// STEP THREE - determine starting point in world coords
 	// a) Determine where in screen coords to start rendering
-	gsLStartPointX_S = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) - (sLeft - LARGER_VIEWPORT_XOFFSET_S);
-	gsLStartPointY_S = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) - (sTop - LARGER_VIEWPORT_YOFFSET_S);
+	// Center-based, see the smaller-viewport variant above.
+	gsLStartPointX_S = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) - (sLeft - LARGER_VIEWPORT_XOFFSET_S);
+	gsLStartPointY_S = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) - (sTop - LARGER_VIEWPORT_YOFFSET_S);
 
 
 	// b) Convert these distances into world distances

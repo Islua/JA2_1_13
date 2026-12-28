@@ -147,7 +147,9 @@ public:
 private:
 	bool startSmkVideo(std::string const& filename)
 	{
-		_smk = SmkPlayFlic( filename.c_str(), (SCREEN_WIDTH-640)/2, (SCREEN_HEIGHT-480)/2, TRUE );
+		// Wave 3: center inside the design canvas (iScreenWidthOffset/Y already
+		// derive from it), not the raw window. Classic letterbox: unchanged.
+		_smk = SmkPlayFlic( filename.c_str(), iScreenWidthOffset, iScreenHeightOffset, TRUE );
 		if(_smk)
 		{
 			_current = VT_SMK;
@@ -157,7 +159,7 @@ private:
 	}
 	bool startBinkVideo(std::string const& filename)
 	{
-		_bink = BinkPlayFlic( filename.c_str(), (SCREEN_WIDTH-640)/2, (SCREEN_HEIGHT-480)/2, BINK_FLIC_AUTOCLOSE | BINK_FLIC_CENTER_VERTICAL);
+		_bink = BinkPlayFlic( filename.c_str(), iScreenWidthOffset, iScreenHeightOffset, BINK_FLIC_AUTOCLOSE | BINK_FLIC_CENTER_VERTICAL);
 		if(_bink)
 		{
 			_current = VT_BINK;
@@ -710,7 +712,7 @@ void DisplaySirtechSplashScreen()
 
 	HVOBJECT hPixHandle;
 	GetVideoObject(&hPixHandle, uiLogoID);
-	BltVideoObject(FRAME_BUFFER, hPixHandle, 0,(SCREEN_WIDTH-640)/2, (SCREEN_HEIGHT-480)/2, VO_BLT_SRCTRANSPARENCY,NULL);
+	BltVideoObject(FRAME_BUFFER, hPixHandle, 0, iScreenWidthOffset, iScreenHeightOffset, VO_BLT_SRCTRANSPARENCY,NULL);
 	DeleteVideoObjectFromIndex(uiLogoID);
 
 	InvalidateScreen();

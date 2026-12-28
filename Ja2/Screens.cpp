@@ -31,6 +31,12 @@ UINT16 yResSize;		// 480 / 600 / 768
 UINT16 xResOffset;		// For ARSP: ((SCREEN_WIDTH - xResSize) / 2)
 UINT16 yResOffset;		// For ARSP: ((SCREEN_HEIGHT - yResSize) / 2)
 
+// Clamped design-canvas edges. On letterbox-overflow presets (window smaller
+// than the canvas, e.g. 1280x720) the raw yResOffset+yResSize lands outside
+// the window, so UI anchors use these clamped values instead.
+INT16 gsCanvasRightX;
+INT16 gsCanvasBottomY;
+
 BOOLEAN fDisplayOverheadMap;
 
 Screens GameScreens[MAX_SCREENS] =

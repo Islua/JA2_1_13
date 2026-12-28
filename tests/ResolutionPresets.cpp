@@ -343,3 +343,141 @@ TEST(ResolutionPresets, ClassifiedCustomFedToLetterbox)
 	EXPECT_EQ(xOff, (1000 - 800) / 2);
 	EXPECT_EQ(yOff, (768 - 600) / 2);
 }
+
+// Stopper S1 pin (4K plan decision 4, threshold decided 2026-12-28): windows
+// of width >= 3840 OR height >= 2160 must not attempt exclusive fullscreen in
+// the in-tree DDraw path. The 2560 class stays exclusive.
+TEST(ResolutionPresets, WindowedPinCovers4KClassOnly)
+{
+	// Every table preset that hits the pin is exactly 25/28/29/30; all other
+	// fixed presets must stay below both thresholds (drift guard).
+	for (int id = 0; id <= PRESET_MAX; ++id)
+	{
+		if (id == PRESET_CUSTOM)
+		{
+			continue;
+		}
+
+		int w = 0, h = 0;
+		ASSERT_TRUE(sgp::GetPresetResolution(id, w, h));
+
+		const bool pinned = sgp::RequiresWindowedPresentation(w, h);
+		const bool expectedPinned = (id == 25 || id == 28 || id == 29 || id == 30);
+		EXPECT_EQ(pinned, expectedPinned) << "preset " << id << " (" << w << "x" << h << ")";
+	}
+}
+
+TEST(ResolutionPresets, WindowedPinThresholdIsInclusive)
+{
+	// Exact-threshold edges: either axis alone is enough.
+	EXPECT_TRUE(sgp::RequiresWindowedPresentation(3840, 2160));	// both axes
+	EXPECT_TRUE(sgp::RequiresWindowedPresentation(3840, 1024));	// width axis only
+	EXPECT_TRUE(sgp::RequiresWindowedPresentation(1920, 2160));	// height axis only
+	// One pixel below on both axes stays exclusive.
+	EXPECT_FALSE(sgp::RequiresWindowedPresentation(3839, 2159));
+	EXPECT_FALSE(sgp::RequiresWindowedPresentation(2560, 1600));	// 2560 class
+}
+
+// ---------------------------------------------------------------------------
+// Wave 2 canvas contract (P1, decision 5: 1920x1080 wide design class).
+// ---------------------------------------------------------------------------
+
+// Design-class mapping: 16:9+ windows of the 1024 class go wide; 4:3 and
+// sub-1600-wide windows stay classic.
+TEST(ResolutionPresets, DesignClassGoesWideFor16x9And4K)
+{
+	// 4K class always wide (S1-pin thresholds).
+	EXPECT_EQ(sgp::GetDesignClass(25, 3840, 2160), 3);
+	EXPECT_EQ(sgp::GetDesignClass(29, 4096, 2160), 3);
+	EXPECT_EQ(sgp::GetDesignClass(30, 5120, 2880), 3);
+	EXPECT_EQ(sgp::GetDesignClass(28, 3840, 2400), 3);	// 16:10 but 4K-class size
+
+	// 16:9 windows >= 1600 wide.
+	EXPECT_EQ(sgp::GetDesignClass(20, 1920, 1080), 3);
+	EXPECT_EQ(sgp::GetDesignClass(23, 2560, 1440), 3);
+	EXPECT_EQ(sgp::GetDesignClass(27, 3440, 1440), 3);	// ultrawide
+
+	// 4:3 and near-4:3 stay on the classic 1024 canvas.
+	EXPECT_EQ(sgp::GetDesignClass(5, 1024, 768), 2);
+	EXPECT_EQ(sgp::GetDesignClass(21, 1600, 1200), 2);
+	EXPECT_EQ(sgp::GetDesignClass(22, 1920, 1200), 2);
+	EXPECT_EQ(sgp::GetDesignClass(24, 2560, 1600), 2);
+
+	// Sub-1600 windows never go wide (720p/768-class keep their art branch).
+	EXPECT_EQ(sgp::GetDesignClass(4, 1280, 720), 1);	// 800 class by enum rule
+	EXPECT_EQ(sgp::GetDesignClass(8, 1366, 768), 2);	// 16:9-ish but too narrow
+}
+
+TEST(ResolutionPresets, UiLogicalSizePerDesignClass)
+{
+	EXPECT_EQ(sgp::UiLogicalWidth(0, 640, 480), 640);
+	EXPECT_EQ(sgp::UiLogicalHeight(0, 640, 480), 480);
+	EXPECT_EQ(sgp::UiLogicalWidth(2, 800, 600), 800);
+	EXPECT_EQ(sgp::UiLogicalHeight(2, 800, 600), 600);
+	EXPECT_EQ(sgp::UiLogicalWidth(5, 1024, 768), 1024);
+	EXPECT_EQ(sgp::UiLogicalHeight(5, 1024, 768), 768);
+	// Wide class: the decision-5 canvas.
+	EXPECT_EQ(sgp::UiLogicalWidth(25, 3840, 2160), 1920);
+	EXPECT_EQ(sgp::UiLogicalHeight(25, 3840, 2160), 1080);
+}
+
+// 4K window: canvas fills the window at integer scale 2, offsets zero,
+// logical <-> physical round-trips exactly.
+TEST(ResolutionPresets, CanvasRoundTripAt4K)
+{
+	const int iId = 25, w = 3840, h = 2160;
+	EXPECT_EQ(sgp::UiPresentationScale(iId, w, h), 2);
+
+	for (int lx = 0; lx <= 1920; lx += 97)
+	{
+		const int px = sgp::UiLogicalToPhysicalX(iId, w, h, lx);
+		EXPECT_EQ(sgp::UiPhysicalToLogicalX(iId, w, h, px), lx);
+	}
+	for (int ly = 0; ly <= 1080; ly += 53)
+	{
+		const int py = sgp::UiLogicalToPhysicalY(iId, w, h, ly);
+		EXPECT_EQ(sgp::UiPhysicalToLogicalY(iId, w, h, py), ly);
+	}
+}
+
+// Classic 1024x768 window: scale 1, zero offsets, identity transform.
+TEST(ResolutionPresets, CanvasIdentityAtClassicResolution)
+{
+	const int iId = 5, w = 1024, h = 768;
+	EXPECT_EQ(sgp::UiPresentationScale(iId, w, h), 1);
+	EXPECT_EQ(sgp::UiLogicalToPhysicalX(iId, w, h, 300), 300);
+	EXPECT_EQ(sgp::UiPhysicalToLogicalX(iId, w, h, 300), 300);
+	EXPECT_EQ(sgp::UiLogicalToPhysicalY(iId, w, h, 400), 400);
+	EXPECT_EQ(sgp::UiPhysicalToLogicalY(iId, w, h, 400), 400);
+}
+
+// 800-class window: centered canvas with symmetric offsets; inverse maps the
+// offset edge back to logical 0.
+TEST(ResolutionPresets, CanvasCenteredOffsetsSmallClass)
+{
+	const int iId = 2, w = 1280, h = 720;	// 800x600 canvas window
+	EXPECT_EQ(sgp::UiPresentationScale(iId, w, h), 1);
+	EXPECT_EQ(sgp::UiLogicalToPhysicalX(iId, w, h, 0), 240);	// (1280-800)/2
+	EXPECT_EQ(sgp::UiPhysicalToLogicalX(iId, w, h, 240), 0);
+	EXPECT_EQ(sgp::UiPhysicalToLogicalX(iId, w, h, 239), 0);	// outside: clamp, no wrap
+}
+
+// Undersized window: canvas larger than window - offsets go negative and
+// scale floors at 1 (legacy overflow behaviour, mirrors GetLetterboxOffsets).
+TEST(ResolutionPresets, CanvasUndersizedWindowGoesNegative)
+{
+	const int iId = 5, w = 640, h = 480;	// 1024x768 canvas in a 640x480 window
+	EXPECT_EQ(sgp::UiPresentationScale(iId, w, h), 1);
+	EXPECT_EQ(sgp::UiLogicalToPhysicalX(iId, w, h, 0), -192);	// (640-1024)/2
+	EXPECT_EQ(sgp::UiLogicalToPhysicalY(iId, w, h, 0), -144);
+}
+
+// Widescreen predicate: legacy 720p pin only (the interim 4K opening was
+// reverted 2026-12-28 - wide art does not exist yet; re-opens with wave 6).
+TEST(ResolutionPresets, WidescreenPredicateIsLegacyPinOnly)
+{
+	EXPECT_TRUE(sgp::IsWidescreenUILayout(4, 1280, 720));
+	EXPECT_FALSE(sgp::IsWidescreenUILayout(20, 1920, 1080));	// wide class, art missing
+	EXPECT_FALSE(sgp::IsWidescreenUILayout(25, 3840, 2160));	// 4K, art missing
+	EXPECT_FALSE(sgp::IsWidescreenUILayout(5, 1024, 768));
+}

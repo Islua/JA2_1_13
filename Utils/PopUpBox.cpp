@@ -1645,11 +1645,15 @@ void ResizeBoxToText( INT32 hBoxHandle )
 	box->Dimensions.iBottom = min( iHeight, SCREEN_HEIGHT - box->Position.iY );
 	box->Dimensions.iRight = min( iWidth, SCREEN_WIDTH - box->Position.iX );
 
-	// Constrain popup box height to background graphics max height. Otherwise we get blue graphics glitches
+	// Constrain popup box height to background graphics max height. Otherwise we get blue graphics glitches.
+	// 4K plan Wave 3: the 480 px limit is the popup background art's height in the 640x480
+	// design canvas; scale it by the logical canvas height so wide/4K-class windows keep
+	// the same art-to-canvas proportion instead of glitching past the art.
+	const auto usPopupArtMaxHeight = static_cast<INT32>( ( 480LL * yResSize + 767 ) / 768 );
 	const auto popupBoxHeight = box->Dimensions.iBottom - box->Dimensions.iTop;
-	if ( popupBoxHeight > 480 )
+	if ( popupBoxHeight > usPopupArtMaxHeight )
 	{
-		box->Dimensions.iBottom = box->Dimensions.iTop + 480;
+		box->Dimensions.iBottom = box->Dimensions.iTop + usPopupArtMaxHeight;
 	}
 }
 

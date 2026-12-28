@@ -616,8 +616,9 @@ BOOLEAN GetMouseWorldCoords( INT16 *psMouseX, INT16 *psMouseY )
 		return( FALSE );
 	}
 
-	sOffsetX = gViewportRegion.MouseXPos - ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ); // + gsRenderWorldOffsetX;
-	sOffsetY = gViewportRegion.MouseYPos - ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + 10;// + gsRenderWorldOffsetY;
+	// True viewport center in window coords (canvas-anchored viewport needs START+END, not half-span from 0)
+	sOffsetX = gViewportRegion.MouseXPos - ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ); // + gsRenderWorldOffsetX;
+	sOffsetY = gViewportRegion.MouseYPos - ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + 10;// + gsRenderWorldOffsetY;
 
 	// OK, Let's offset by a value if our interfac level is changed!
 	if ( gsInterfaceLevel != 0 )
@@ -715,8 +716,8 @@ void GetScreenXYWorldCoords( INT16 sScreenX, INT16 sScreenY, INT16 *psWorldX, IN
 	INT16 sStartPointX_W, sStartPointY_W;
 
 	// Convert mouse screen coords into offset from center
-	sOffsetX = sScreenX - ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2;
-	sOffsetY = sScreenY - ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2;
+	sOffsetX = sScreenX - ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2;
+	sOffsetY = sScreenY - ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2;
 
 	FromScreenToCellCoordinates( sOffsetX, sOffsetY, &sTempPosX_W, &sTempPosY_W );
 
@@ -879,8 +880,8 @@ INT16 sDeltaScreenX, sDeltaScreenY;
 
 	FromCellToScreenCoordinates(sDeltaCellX, sDeltaCellY, &sDeltaScreenX, &sDeltaScreenY);
 
-	*sScreenX=(((gsVIEWPORT_END_X-gsVIEWPORT_START_X)/2)+sDeltaScreenX);
-	*sScreenY=(((gsVIEWPORT_END_Y-gsVIEWPORT_START_Y)/2)+sDeltaScreenY);
+	*sScreenX=(((gsVIEWPORT_START_X+gsVIEWPORT_END_X)/2)+sDeltaScreenX);
+	*sScreenY=(((gsVIEWPORT_START_Y+gsVIEWPORT_END_Y)/2)+sDeltaScreenY);
 
 	return(TRUE);
 

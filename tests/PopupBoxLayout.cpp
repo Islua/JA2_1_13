@@ -76,8 +76,10 @@ BOOLEAN Blt8BPPDataSubTo16BPPBuffer(UINT16 * /*pBuffer*/, UINT32 /*uiDestPitchBY
 // assertions.
 extern UINT16 SCREEN_WIDTH;
 extern UINT16 SCREEN_HEIGHT;
+extern UINT16 yResSize;	// design-canvas height (4K plan P3: popup art cap scales with it)
 UINT16 SCREEN_WIDTH = 1024;
 UINT16 SCREEN_HEIGHT = 768;
+UINT16 yResSize = 768;	// classic 1024-class canvas, matches the stub screen
 INT32 ghMoveBox = -1;
 
 // Defined in PopUpBox.cpp but missing from PopUpBox.h
@@ -536,6 +538,7 @@ protected:
         InitPopUpBoxList();
         savedWidth = SCREEN_WIDTH;
         savedHeight = SCREEN_HEIGHT;
+        savedYResSize = yResSize;
         SCREEN_WIDTH = 3840;
         SCREEN_HEIGHT = 2160;
     }
@@ -544,11 +547,13 @@ protected:
     {
         SCREEN_WIDTH = savedWidth;
         SCREEN_HEIGHT = savedHeight;
+        yResSize = savedYResSize;
     }
 
 private:
     UINT16 savedWidth = 1024;
     UINT16 savedHeight = 768;
+    UINT16 savedYResSize = 768;
 };
 
 TEST_F(PopupBox4KTest, RightEdgeClampFollows4KScreen)
@@ -600,11 +605,11 @@ TEST_F(PopupBox4KTest, ResizeWidthClampFollows4KScreen)
     EXPECT_EQ(after.iRight, 40);
 }
 
-TEST_F(PopupBox4KTest, HeightCapIgnoresScreenHeight)
+TEST_F(PopupBox4KTest, HeightCapScalesWithCanvasHeight)
 {
-    // Pins the current quirk: the resize height cap is an absolute 480px and
-    // does NOT scale with SCREEN_HEIGHT (2160 here). Plan P3 replaces the cap
-    // with scaled screen bounds — this test must change with it deliberately.
+    // P3 landed (wave 3): the resize height cap is the popup background art's
+    // canvas-relative height - 480/768 of yResSize. At the classic 768-tall
+    // stub canvas it is still the historical 480px.
     INT32 box = -1;
     SGPRect dims = {0, 0, 0, 0};
     SGPPoint pos = {0, 0};
@@ -620,7 +625,32 @@ TEST_F(PopupBox4KTest, HeightCapIgnoresScreenHeight)
     ResizeBoxToText(box);
     SGPRect after = {0, 0, 0, 0};
     GetBoxSize(box, &after);
-    EXPECT_EQ(after.iBottom, 480); // capped despite 2160px of screen
+    EXPECT_EQ(after.iBottom, 480); // capped at the canvas-relative art height
+}
+
+TEST_F(PopupBox4KTest, HeightCapGrowsWithCanvasHeight)
+{
+    // The cap tracks yResSize (design-canvas height), not the screen: for a
+    // canvas taller than 768 the background-art cap scales proportionally.
+    // 1020-class canvas: cap = ceil(480 * 1020 / 768) = 638, distinctly
+    // different from the 480 default at the classic 768-tall canvas.
+    yResSize = 1020;
+    INT32 box = -1;
+    SGPRect dims = {0, 0, 0, 0};
+    SGPPoint pos = {0, 0};
+    ASSERT_TRUE(CreatePopUpBox(&box, dims, pos, 0));
+
+    SetCurrentBox(box);
+    UINT32 hStr = 0;
+    for (int i = 0; i < 100; ++i)
+    {
+        AddMonoString(&hStr, const_cast<STR16>(L"x"), 0); // 100 * 20 = 2000px, over cap
+    }
+
+    ResizeBoxToText(box);
+    SGPRect after = {0, 0, 0, 0};
+    GetBoxSize(box, &after);
+    EXPECT_EQ(after.iBottom, (480 * 1020 + 767) / 768); // scaled art cap, not 480
 }
 
 TEST_F(PopupBox4KTest, LetterboxRightAnchoredBoxDrawsUnmoved)

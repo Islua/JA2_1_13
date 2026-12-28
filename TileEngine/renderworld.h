@@ -179,6 +179,12 @@ void ClearRenderFlags(UINT32 uiFlags);
 void RenderSetShadows(BOOLEAN fShadows);
 
 extern UINT16 *gpZBuffer;
+// S2 (4K P2): the Z buffer's actual row pitch in bytes, captured at
+// allocation (InitZBuffer call site) from the frame buffer's locked pitch.
+// Every clear/restore path must use this - not SCREEN_WIDTH*2 - or Z rows
+// skew silently whenever the backend returns a padded pitch. 0 before
+// allocation.
+extern UINT32 gsZBufferPitchBYTES;
 extern UINT32 gRenderFlags;
 extern BOOLEAN gfIgnoreScrolling;
 

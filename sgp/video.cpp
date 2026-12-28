@@ -20,6 +20,7 @@
 
 #include "local.h"
 #include "Text.h"
+#include "ScreenPresets.h"
 
 
 extern int iScreenMode;
@@ -79,12 +80,18 @@ static UINT8					gubScreenPixelDepth;
 static RECT	gScrollRegion;
 
 #define			MAX_NUM_FRAMES			25
+// 4K plan P2: the capture ring is 25 full-frame RGB16 buffers (~395 MB at
+// 3840x2160). Budget it to at most 64 MB by shrinking the ring at high
+// resolutions; the slot array stays fixed-size and gsMovieRingFrames
+// tracks how many are actually in use.
+#define			MOVIE_RING_BUDGET_BYTES (64u * 1024u * 1024u)
 
 BOOLEAN												gfVideoCapture=FALSE;
 UINT32												guiFramePeriod = (1000 / 15 );
 UINT32												guiLastFrame;
 UINT16													*gpFrameData[ MAX_NUM_FRAMES ];
 INT32													giNumFrames = 0;
+INT32													gsMovieRingFrames = MAX_NUM_FRAMES;
 
 //
 // Direct Draw objects for both the Primary and Backbuffer surfaces
@@ -336,6 +343,20 @@ BOOLEAN InitializeVideoManager(HINSTANCE hInstance, UINT16 usCommandShow, void *
 	//
 	// Set the exclusive mode
 	//
+	// S1 (4K plan decision 4): when the in-tree DDraw path would request
+	// exclusive fullscreen for a 4K-class window, pin to windowed
+	// presentation instead - most adapters refuse 3840x2160-class exclusive
+	// modes at the engine's 16 bpp and the old mode-set failure path killed
+	// the process. The pin intentionally does NOT fire under cnc-ddraw (the
+	// wrapper owns presentation and never goes truly exclusive).
+	if( 0==iScreenMode &&
+	    sgp::RequiresWindowedPresentation( SCREEN_WIDTH, SCREEN_HEIGHT ) &&
+	    GetProcAddress( GetModuleHandleW( L"ddraw.dll" ), "GameHandlesClose" ) == NULL )
+	{
+		DebugMsg( TOPIC_VIDEO, DBG_LEVEL_0, String( "4K-class window (%dx%d) pinned to windowed presentation (S1)", SCREEN_WIDTH, SCREEN_HEIGHT ) );
+		iScreenMode = 1;
+	}
+
 	if( 1==iScreenMode ) /* Windowed mode */
 		ReturnCode = IDirectDraw2_SetCooperativeLevel(gpDirectDrawObject, ghWindow, DDSCL_NORMAL );
 	else
@@ -355,14 +376,26 @@ BOOLEAN InitializeVideoManager(HINSTANCE hInstance, UINT16 usCommandShow, void *
 		ReturnCode = IDirectDraw2_SetDisplayMode( gpDirectDrawObject, SCREEN_WIDTH, SCREEN_HEIGHT, PIXEL_DEPTH, 0, 0 );
 		if (ReturnCode != DD_OK)
 		{
-			IDirectDraw2_SetCooperativeLevel(gpDirectDrawObject, ghWindow, DDSCL_NORMAL);
+			// S1: a mode-set failure must no longer kill the process. Retry
+			// windowed: drop to normal cooperative level and continue with
+			// the windowed presentation path below - the popup window the
+			// fullscreen branch created still displays the frame (cnc-ddraw-
+			// style borderless). Only quit when the windowed retry fails too
+			// (protects users with odd EDID/dock resolutions).
+			HRESULT hrWindowed = IDirectDraw2_SetCooperativeLevel( gpDirectDrawObject, ghWindow, DDSCL_NORMAL );
+			if (FAILED(hrWindowed))
+			{
+				CHAR16 sString[256];
+				swprintf(sString, Additional113Text[ADDTEXT_DIFFRES_REQUIRED], SCREEN_WIDTH, SCREEN_HEIGHT);
+				MessageBoxW(NULL, sString, APPLICATION_NAMEW, MB_ICONEXCLAMATION);
+				PostQuitMessage(1);
+				DirectXAttempt ( hrWindowed, __LINE__, __FILE__ );
+				return FALSE;
+			}
 
-			CHAR16 sString[256];
-			swprintf(sString, Additional113Text[ADDTEXT_DIFFRES_REQUIRED], SCREEN_WIDTH, SCREEN_HEIGHT);
-			MessageBoxW(NULL, sString, APPLICATION_NAMEW, MB_ICONEXCLAMATION);
-			PostQuitMessage(1);
-			DirectXAttempt ( ReturnCode, __LINE__, __FILE__ );
-			return FALSE;
+			DebugMsg( TOPIC_VIDEO, DBG_LEVEL_0, String( "Exclusive %dx%d@%d mode rejected (0x%08X) - continuing windowed (S1)", SCREEN_WIDTH, SCREEN_HEIGHT, PIXEL_DEPTH, (UINT)ReturnCode ) );
+			iScreenMode = 1;	// route surface creation to the windowed path
+			ReturnCode = DD_OK;
 		}
 	}
 
@@ -3211,7 +3244,7 @@ void SnapshotSmall(void)
 
 	giNumFrames++;
 
-	if ( giNumFrames == MAX_NUM_FRAMES )
+	if ( giNumFrames >= gsMovieRingFrames )
 	{
 		RefreshMovieCache( );
 	}
@@ -3244,7 +3277,14 @@ void VideoMovieCapture( BOOLEAN fEnable )
 	gfVideoCapture=fEnable;
 	if(fEnable)
 	{
-		for ( cnt = 0; cnt < MAX_NUM_FRAMES; cnt++ )
+		// 4K plan P2: shrink the ring so the full capture allocation stays
+		// within MOVIE_RING_BUDGET_BYTES even at 4K-class resolutions.
+		const UINT32 uiFrameBytes = SCREEN_WIDTH * SCREEN_HEIGHT * 2;
+		gsMovieRingFrames = uiFrameBytes ? (INT32)(MOVIE_RING_BUDGET_BYTES / uiFrameBytes) : MAX_NUM_FRAMES;
+		gsMovieRingFrames = min( gsMovieRingFrames, MAX_NUM_FRAMES );
+		DebugMsg( TOPIC_VIDEO, DBG_LEVEL_3, String( "Movie capture ring: %d frames of %dx%d (~%u MB total)", gsMovieRingFrames, SCREEN_WIDTH, SCREEN_HEIGHT, (UINT32)gsMovieRingFrames * uiFrameBytes / (1024 * 1024) ) );
+
+		for ( cnt = 0; cnt < gsMovieRingFrames; cnt++ )
 		{
 			gpFrameData[ cnt ] = (UINT16 *)MemAlloc( SCREEN_WIDTH * SCREEN_HEIGHT * 2 );
 		}

@@ -85,22 +85,69 @@ Status legend: `[ ]` not started · `[~]` in progress · `[x]` done.
   preset ≥ `_1024x768` onto a fixed
   **1024×768 letterbox canvas** (`xResSize/yResSize` + `xResOffset/yResOffset`);
   cnc-ddraw then stretches the window. 4K today = bigger window, same image.
-* Coordinate usage is mixed: the tactical viewport spans the full window
-  (`TileEngine/renderworld.cpp:4476-4494`) while panels use the fixed canvas
-  widths and center themselves (`Tactical/Interface Panels.cpp:1387-1448`).
-  Mouse input passes through raw client coordinates — no offset/scale
-  inversion anywhere (`sgp/input.cpp:125-143`).
+* Coordinate usage: the tactical viewport is now **canvas-framed**
+  (landed 2026-12-28, see P5 annotation below: `InitializeViewPort` sets
+  START=(xResOffset, yResOffset), END=(xResOffset+xResSize, INTERFACE_START_Y))
+  and panels anchor to the same canvas (`Tactical/Interface Panels.cpp`
+  `Init(Old/New)InventorySystem`, `gsCanvasBottomY`). Mouse input still
+  passes through raw client coordinates (`sgp/input.cpp:125-143`), but every
+  consumer of `gsVIEWPORT_*` now interprets them against the canvas, so
+  picking/rendering agree at 4K without an explicit mouse-inversion step.
 * **Three coexisting anchoring conventions (audit)** — P1 must handle all of them:
   1. Letterbox-right: `xResOffset + (xResSize - N)` — dominant in
      `Tactical/Interface Panels.cpp` (~67 sites) and `Tactical/Interface Items.cpp`.
-  2. Legacy 640×480 centering: `iScreenWidthOffset` — defined as
+     **Status 2026-12-28 (wave 3 interim): auto-migrated by canvas math** —
+     every `xResOffset + (xResSize - N)` site resolves against the (classic)
+     letterbox canvas; the wide-1920 variant of this was tried and reverted
+     (see wave-3 table note). The tactical-panel anchor set
+     (`SM_DONE_X`, `SM_MAPSCREEN_X`, `LOCATION_NAME_X`, `TM_*`, only 20 real
+     `xResSize` sites in Tactical/) needs no per-site edit. What remains is
+     the *panel art* itself: `INTERFACE_WIDTH`/`INTERFACE_START_X`
+     (`Interface Panels.cpp:1389-1413`) pick 640/800/1024 from `iResolution`
+     and center on `SCREEN_WIDTH` — a wide-class window gets a 1024-wide panel
+     centered in the window while the right-anchor coordinates move to the
+     1920 canvas edge (panels and anchors diverge). Fix requires either
+     stretching the panel art or wide panel variants (rides wave 6 art).
+  2. Legacy 640×480 centering: `iScreenWidthOffset` — was
      `(SCREEN_WIDTH - 640)/2` at `sgp/sgp.cpp:1492`, INT16 (`Ja2/Screens.cpp:25`).
      ~150 sites: laptop-heavy (`Laptop/finances.cpp` 18, `email.cpp` 15,
      `AimMembers.cpp` 17, `BobbyRMailOrder.cpp` 10) plus
      `Strategic/mapscreen.cpp` (38), all MP/JA2 menu screens, splash.
      Note it centers on a **640×480 design**, inconsistent with the 1024×768
      letterbox canvas — a latent misalignment on every preset ≥ 1024.
+     **Status 2026-12-28 (wave 3 interim): re-based** to
+     `xResOffset + (xResSize - 640)/2` (canvas-centered; bit-identical to the
+     old formula for every classic preset). Main menu and intro additionally
+     converted from `SCREEN_WIDTH`-proportional to canvas-relative.
   3. Raw full-window coords: `SCREEN_WIDTH - N` top/bottom strips.
+     **Still open** — wave-3 survey found only ~14 such sites in Tactical/
+     (clock, item-pickup region, militia/skill/vehicle menus, shop regions,
+     rain skid offset). Several are deliberate viewport-edge anchors
+     (`SCREEN_WIDTH - 86` clock on the 1280-wide layout) and several are
+     world-anchored popups clamped to the viewport (`Militia Control.cpp:884`,
+     `SkillMenu.cpp:202`, `VehicleMenu.cpp:142`) - those are correct as-is at
+     any window size since the tactical viewport spans `SCREEN_WIDTH`
+     (`gsVIEWPORT_END_X = SCREEN_WIDTH`). Per-site audit remains a wave-3 item.
+     **Status 2026-12-28 (wave 3, strategic bottom strip):** the 4K visual
+     pass exposed a confirmed window-vs-canvas anchor bug: the strategic-map
+     bottom panel (`InitMapScreenInterfaceBottomCoords`,
+     `Map Screen Interface Bottom.cpp:2201`) used `SCREEN_HEIGHT - 121`, so
+     at 3840x2160 classic letterbox the strip rendered inside the bottom
+     letterbox band (invisible; user-confirmed). Fixed by anchoring to the
+     canvas bottom `yResOffset + yResSize - 121` (bit-identical for every
+     full-canvas preset); the radar corner window (`Radar Screen.cpp:91`)
+     follows via `UI_BOTTOM_Y + 14`. Lesson: **`SCREEN_HEIGHT - N` in strategic
+     paths means "canvas bottom", `SCREEN_WIDTH - N` means window edge** - the
+     sibling sites below are the same class and stay open until their screens
+     are visually passed: message scroll area macros (`Bottom.cpp:95-96`, only
+     affects slider Y on letterboxed windows), assignments clamp
+     (`Assignments.cpp` ~11 sites), militia/skill/vehicle menu Y
+     (`Militia Control.cpp:930`, `SkillMenu.cpp:1019`, `VehicleMenu.cpp:145`,
+     `popup_class.cpp:1697` - now shared with tactical where the viewport is
+     **no longer full-window** (canvas-framed since 2026-12-28), so the
+     correct fix differs per screen), map
+     inventory pool anchors (`Map Inventory.cpp:115,6255,6321,6324` already
+     `yResOffset`-compensated), update panel (`Map Screen Interface.cpp:5486`).
 * **Partial widescreen branch exists**: `isWidescreenUI()`
   (`Strategic/mapscreen.cpp:17854-17857`) is a bare `iResolution == _1280x720`
   equality. Callers in Tactical (`Interface Panels.cpp:1534,1901`) already swap
@@ -153,7 +200,7 @@ graph LR
 | **0 — done** | P0 preset table extraction (`ScreenPresets.h`), 20 tests, diff-audited | — | ✅ landed | done |
 | **1 — launch safety & quick wins** | S1 fullscreen fix (dec. 4); preset-25 visual spike; wide-canvas size decision (~1365×768 recommended); `RENDER_SCALE` NN option (dec. 1, Target A hook — third pass: spec is a cnc-ddraw NN-scaler spike first, in-tree software NN blit as fallback) | 0 | ✅ yes — each item independent | ~1 wk |
 | **2 — canvas contract** | P1 core: aspect-aware `UiLogical*` API as pure `ScreenPresets`-style helpers + tests; preset→design-canvas mapping table (4:3 + wide classes); mouse choke-point `PhysicalToLogical` inversion; wide variant of `isWidescreenUI()` predicate | 1 (decision only) | ⚠️ not user-visible alone | ~1 wk |
-| **3 — consumer migration** | P1 consumers + P3: tactical right-anchor (67 sites), laptop/MP `iScreenWidthOffset` (~150, mechanical), strategic bar/inventory, menus; PopUpBox scaled bounds + 480-cap replacement; WinFont UINT16 metrics + `uiScale`; tooltip fold-in; cursors NN 4× | 2 | ✅ per-screen incremental (shims stay) | ~2–3 wk |
+| **3 — consumer migration — IN PROGRESS** | P1 consumers + P3: **interim landed 2026-12-28:** classic letterbox math restored for all presets in `ApplyScreenResolution` (wide-X derivation `xResSize=1920` was tried and **reverted the same day** — the classic screens pair a 1024-wide backdrop at `xResOffset` with a 640-wide control column at `iScreenWidthOffset`; a 1920 canvas desynchronized them and offset the GIO start-game screen right; wide-class anchoring must arrive with wave-6 art), `IsWidescreenUILayout` back to the legacy `iId==4` pin, `iScreenWidthOffset/Y` re-based into the canvas as `offset + (size-N)/2` (**corrected 2026-12-28**: first version halved the canvas offset — intro/options drifted up-left at 4K; classic classes are bit-identical under the fixed form), main-menu layout/art (`MAINMENU_X/Y`, image positions, stretch, CenterImage) switched from `SCREEN_WIDTH`-relative to canvas-relative (verified at 1024×768 that the old formula centered only by coincidence of canvas==window), intro SMK/BINK/pix centering via `iScreenWidthOffset/Y`, PopUpBox art-height cap scaled by `yResSize` (cap = ceil(480·yResSize/768)), WinFont heights scaled by `TOOLTIP_SCALE_FACTOR`, **strategic bottom panel + radar re-anchored to canvas bottom** (`SCREEN_HEIGHT - 121` placed the strip in the 4K letterbox band — invisible; now `yResOffset + yResSize - 121`, user-confirmed). Visual pass at 3840×2160: intro + main menu + options + start-game screen + strategic bottom strip/radar all good; tactical pass still pending. **Tactical anchor survey DONE 2026-12-28** (see P1 convention audit): the ~20 `xResOffset + (xResSize - N)` right-anchor sites auto-migrate with the wide canvas; real survivors are (a) tactical *panel art* width (`INTERFACE_WIDTH` 640/800/1024 pick + `SCREEN_WIDTH` centering, `Interface Panels.cpp:1389-1413`) — needs wide/stretched art, rides wave 6; (b) ~14 raw `SCREEN_WIDTH - N` sites in Tactical/, mostly correct-as-is viewport/world anchors, per-site audit open; (c) strategic `isWidescreenUI` consumers (~64 sites) hardcode `_1280x720` art/filenames — flipping the predicate at 4K without art variants misplaces them, so the interim 4K-gate opening must be paired with a strategic-screen visual pass. **Remaining:** Y-axis consumer audit, tactical/strategic visual pass at 4K, `UI_SCALE`/`RENDER_SCALE` ini rows, cursors NN 4×, UINT8→UINT16 font metrics, menu/laptop art variants (rides wave 6) | 2 | ✅ per-screen incremental (shims stay) | partial land; remainder ~1 wk + wave-6 art |
 | **4 — buffer hardening (parallel track)** | P2: S2 `gsZBufferPitchBYTES` macro + clear-path fix; `RenderTiles` row bound-check; movie-capture budget; startup allocation log; INT16 audit | — (files disjoint from wave 3) | ✅ internal | ~3–5 d |
 | **5 — tactical zoom** | P5: `gsRenderZoom` S ∈ {1.0…4.0} (dec. 3), zoom transforms + tests, S3 clamps, camera clamp ("viewport wider than map"), radar, dirty rects, tile cache sizing | 2, 4 | ✅ yes | ~1–2 wk |
 | **6 — art pipeline** | P4: shared-palette quantization script; AI 4× terrain + faces; NN 4× UI chrome; region-index variant selection; hitbox scaling. *Menu/laptop NN 4× variants may land at the end of wave 3 instead* | 5 for tactical surfaces; 3 for menus | ✅ incremental per family | ~1–2 wk + gen time |
@@ -202,10 +249,24 @@ runtime always rendered 960×540.
       cycle order + wrap + fallback, letterbox class rule & 4K centering,
       negative-offset and odd-width rounding quirks, windowed-shrink
       boundary edges, custom-resolution clamp/classify.
-- [ ] Audit the `xResOffset`/`yResOffset` derivation against the ultrawide/5K
-      presets 27–30 in-game (letterbox math is now covered by tests, but the
-      *visual* result at 21:9 / 16:9 canvases is not).
-- [ ] **Stopper S1 — fullscreen at 4K. DECIDED (2026-12-28): option (a)+(b)** —
+- [x] Audit the `xResOffset`/`yResOffset` derivation against the ultrawide/5K
+      presets 27–30 in-game. **DONE (2026-12-28):** 27 (3440×1440), 28
+      (3840×2400) and 29 (4096×2160) launched at the main menu — UI spans
+      the window reasonably, no clipping/garbling reported by the user.
+      30 (5120×2880) not visually verifiable on this machine (monitor below
+      5K); its letterbox math is pinned by `tests/ResolutionPresets.cpp`
+      instead. Note: menus draw on raw window coords, so this confirms the
+      *presentation* path, not the (unmigrated) anchoring consumers.
+- [x] **Stopper S1 — fullscreen at 4K. DECIDED (2026-12-28): option (a)+(b)** —
+      **LANDED (2026-12-28, wave 1):** `sgp::RequiresWindowedPresentation`
+      (ScreenPresets.h; width ≥ 3840 OR height ≥ 2160 — threshold decided
+      2026-12-28) pins `iScreenMode` to windowed in `InitializeVideoManager`
+      when cnc-ddraw is absent; `SetDisplayMode` failure now retries
+      `DDSCL_NORMAL` + windowed surface path and only quits if that fails.
+      Audit (c): under cnc-ddraw the pin never fires — wrapper owns
+      presentation (`sgp/sgp.cpp:1670` path untouched). Tests: 2 new pins in
+      `tests/ResolutionPresets.cpp` (drift guard over all presets + inclusive
+      threshold edges). Gate: full build, 527/527 ctest, launch smoke OK.
       pin ≥4K to windowed/borderless and make the failure path non-fatal;
       the in-tree DDraw path stays. `IDirectDraw2::SetDisplayMode(SCREEN_WIDTH,
       SCREEN_HEIGHT, PIXEL_DEPTH)` (`sgp/video.cpp:355-367`) hard-kills the process on
@@ -258,15 +319,26 @@ letterbox math; add wide-canVAS class pins when the API lands.
       Order: input inversion → Tactical panels right-anchor (67 sites,
       `isWidescreenUI` callers first) → laptop/strategic `iScreenWidthOffset`
       (~150 sites, mechanical: redefine macro against logical canvas).
+      **Re-verification (2026-12-28):** live grep counts the centering
+      convention at ~318 matches / 46 files — Laptop-heavy (`laptop.cpp` 81,
+      `personnel.cpp` 37, `finances.cpp` 18; Laptop/ total 239) — vs. the
+      ~150 estimate above. Same mechanics (one macro redefinition), wider
+      sweep; Wave 3 estimate carries the extra breadth. Also noted: the
+      `WM_MOVE` client-rect clamp (`sgp/sgp.cpp:233-238`) is window-level
+      only — it clamps to `SCREEN_WIDTH` with no canvas/offset math, so it is
+      scale-trivial and needs no work item beyond a check after P1.
 * [ ] **Replace `isWidescreenUI()`'s hardcoded equality**
       (`iResolution == _1280x720`, `mapscreen.cpp:17854`) with an aspect/
       width-derived predicate from the logical-canvas API, and audit the
       two hardcoded widescreen layouts that branch on it (`Utils/message.cpp`
       `MAP_LINE_WIDTH=685`, `MessageEndX=705`) — constants, not derived values.
-* [ ] Resolve the mixed viewport rule: tactical viewport spans
-      `SCREEN_WIDTH` today while panels use canvas widths. Decide per screen
-      (recommended: everything logical; viewport = logical minus panel strip)
-      and document in this file.
+* [x] Resolve the mixed viewport rule — **landed 2026-12-28** for tactical:
+      viewport = design canvas minus the bottom panel strip
+      (`InitializeViewPort`, canvas-framed via `xResOffset/yResOffset/xResSize`
+      + `INTERFACE_START_Y`); all ~30 world-projection sites converted to the
+      true-center rule `(START+END)/2` (extent/span-only sites keep the
+      half-span). Remaining: audit strategic/world-map screens for any
+      window-anchored leftovers outside the already-fixed bottom strip.
 * [ ] Options screen: new `UI_SCALE` row (100 / 125 / 150 / 200 %) next to
       the resolution row; persist to Ja2.ini; reuse the existing restart
       prompt (`SetScreenResolutionOption` pattern, `sgp/sgp.cpp:1399-1425`).
@@ -302,25 +374,119 @@ Budget & limits (measured/derived at 3840×2160, 16 bpp):
 | Cursor/mouse buffer | `sgp/video.h`, video.cpp:2830 | 64×64 fixed | scale in P3 |
 | Screen-coordinate types | INT16/UINT16 across TileEngine | 3840 fits, intermediates may not | audit below |
 
-- [ ] **S2 — pitch coupling audit (concrete, not theoretical).** The Z buffer is
-      allocated with the *framebuffer's* locked pitch (`InitZBuffer(uiDestPitchBYTES,
-      SCREEN_HEIGHT)`, gamescreen.cpp:144) and the blitters correctly pass
-      `uiDestPitchBYTES`, but three clear/restore paths disagree when pitch ≠ width×2:
-      `renderworld.cpp:3298` (ScrollBackground) clears with **`SCREEN_WIDTH*2`** while
-      the other two clears (`renderworld.cpp:3537,3643`) correctly use
-      `uiDestPitchBYTES`, and `Render Dirty.cpp:326` restores Z saves at `sWidth*2`.
-      Currently masked because the sysmem backend returns packed pitch. Fix: one
-      macro/global `gsZBufferPitchBYTES` set at allocation, used everywhere.
-- [ ] Add a startup allocation budget log (frame/back/save/Z/movie totals) so a
-      4K-class preset with movie capture enabled (~500 MB peak) is visible, and gate
-      movie capture on the scaled frame budget above.
-- [ ] Audit INT16 intermediate math in the isometric projection
-      (`TileEngine/Isometric Utils.cpp:525-558`) and pitch casts
-      (`sgp/vsurface.cpp:1440` `usPixelWidth`). Note `gpZBuffer`-adjacent viewport
-      globals (`gsVIEWPORT_*`) are INT16 — 3840 fits, fine.
+- [x] **S2 — pitch coupling audit (LANDED 2026-12-28, wave 4).** New global
+      `gsZBufferPitchBYTES` (decl `renderworld.h`, defined `renderworld.cpp:47`,
+      set from the locked framebuffer pitch in `gamescreen.cpp`
+      `MainGameScreenInit`). All five disagreeing paths now use it with a
+      packed-pitch fallback: three Z clears in `renderworld.cpp` (ScrollBackground
+      ~3298 previously hard-coded `SCREEN_WIDTH*2`, RenderStaticWorldRect,
+      RenderStaticWorld) and both Z save/restore blits in `Render Dirty.cpp`
+      (~326 restore + ~452 save — the restore took the *dest* pitch from whatever
+      surface was locked, `guiRENDERBUFFER`, which is the wrong surface; save-area
+      pitches stay compact `sWidth*2`, self-consistent). Build + ctest green.
+- [x] Startup allocation budget log + movie-capture ring budget (LANDED 2026-12-28, wave 4).
+      `gamescreen.cpp` logs the framebuffer-class per-surface MB at init.
+      `sgp/video.cpp`: ring shrinks to `MOVIE_RING_BUDGET_BYTES` (64 MB) via
+      `gsMovieRingFrames` — at 4K that's 3 frames instead of 25 (~395 MB);
+      `SnapshotSmall`/`VideoMovieCapture` honour the scaled count.
+- [x] `RenderTiles` row bound-check (LANDED 2026-12-28, wave 4).
+      `iTileMapPos[500]` fill guarded by `iTileMapPosCap`; consume loop reads a
+      `MAX_MAP_POS` sentinel past capacity so the column is skipped, not stale.
+- [x] Audit INT16 intermediate math (VERIFIED, no change — wave 4).
+      `Isometric Utils.cpp:525-558` operate on cell/world-local coords (map-sized,
+      ≪ 32767), not physical screen pixels; `vsurface.cpp:1440` casts a surface
+      *pitch* to UINT16 (virtual surfaces are sprite-sized). With wave 2's
+      logical-canvas clamp (≤1920 wide) all physical→logical coords stay far
+      inside INT16. `gsVIEWPORT_*` INT16 globals: 3840 fits.
 - [ ] Camera clamping: a full 160×160 map projects to ~3160 px, which now
       fits inside a 3840 viewport — verify edge/off-map drawing and
       `ApplyScrolling` limits at 4K-native.
+      **Tactical visual pass at 3840×2160 DONE 2026-12-28 (user-observed):**
+      (a) the 3D viewport fills the whole window (by design, `gsVIEWPORT_*`
+      is window-based), so at S=1 the rendered world (~3160 px wide) is
+      narrower than the window and map-edge tiles visibly repeat/loop at the
+      right edge — this is the confirmed "viewport wider than map" case the
+      clamp below must fix; (b) tactical bottom status panel renders clipped;
+      (c) overhead-placement buttons are misplaced — their anchors mix
+      conventions on one line: canvas-relative X (`11 + xResOffset`,
+      `Tactical Placement GUI.cpp:619-637`) with window-relative Y
+      (`SCREEN_HEIGHT - 148/-113/-78/-43`), so at 4K they land outside the
+      letterbox canvas; face panel `gFacePanelYStart = SCREEN_HEIGHT - 120`
+      (`:257`) is window-anchored like the Y. Fix belongs with the zoom/camera
+      work (anchor set must pick ONE frame: window for the full-window
+      viewport or canvas for a letterboxed presentation — decide in P5).
+      **Interim UI re-anchor LANDED 2026-12-28 (user-requested):** tactical UI
+      switched to the canvas frame to match its canvas-relative X anchors —
+      `InitNew/OldInventorySystem` (INTERFACE_START_X/Y, INV_INTERFACE_START_Y),
+      `INTERFACE_CLOCK_Y` (2 sites), and the whole placement-GUI bottom strip
+      (face panel, scroll/slider, prev/next, CLEAR/SPREAD/GROUP/DONE, overhead
+      panel blit) in `Tactical Placement GUI.cpp` now use
+      `yResOffset + yResSize - N`. User verdict: better but imperfect — the UI
+      now sits in the canvas, but the *world* still renders window-native, so
+      the map overlaps the button column and the area below the projected map
+      is black. Remaining tactical-4K work is the viewport rework itself
+      (letterbox or camera-clamp the world projection to one frame) — P5.
+      **Canvas-framed tactical viewport LANDED 2026-12-28 (user-verified at
+      3840×2160):** `InitializeViewPort` now frames the world viewport +
+      clipping rect to the letterbox canvas; the ~30 world-projection sites
+      that measured center as half-span-from-origin (`(END-START)/2`) were
+      converted to true center `(START+END)/2` (renderworld sprite blits,
+      `GetMouseWorldCoords`/picking, `GetScreenXYWorldCoords`,
+      `CellXYToScreenXY`, interactive-tile hover, item/marker/merc overlays in
+      Handle Items/UI, Interface Control, Soldier Find, Spread Burst,
+      EditorMercs); extent/round-trip usages (ApplyScrolling corners, scroll
+      quantization, CalcRenderParameters edge distances) intentionally kept.
+      Critical gotcha found by live testing: `CalcRenderParameters`
+      (`renderworld.cpp:8547,8606`) half-span-minus-sLeft is only valid when
+      the render rect starts at window origin — with a canvas start it shifted
+      the tile-column enumeration by `xResOffset` (whole world displaced,
+      objects/mercs unrendered). Also fixed: viewport mouse regions, exit-arrow
+      edge hysteresis and south-scroll cursor offset use canvas bounds; panel
+      restore widths clamp to the canvas right edge; new clamped globals
+      `gsCanvasRightX/gsCanvasBottomY` (Screens.cpp, set in
+      `ApplyScreenResolution`) replace raw `yResOffset + yResSize` UI anchors
+      so letterbox-overflow presets (1280×720: canvas taller than window) keep
+      anchors inside the window. Classic presets are bit-identical (offsets 0,
+      `(0+E)/2 == (E-0)/2`) — re-verified clean at 1024×768 including picking.
+      **Open:** 1280×720 overflow preset still mis-picks (~200 px offset,
+      cursor vs selection) and separates the window-top progress bar from the
+      canvas viewport — overflow-class design decision, not blocking the 4K
+      goal; end-turn/strategic-map button width overlapping the radar is
+      pre-existing (also seen at classic, per user).
+      **Oversized tactical buttons - investigated 2026-12-28 (art audit):**
+      the bottom-right trio (end-turn / map-screen toggle / squad-swap) comes
+      from `INTERFACE\bottom_bar_buttons.sti` (InterFace.slf): 6 frames of
+      **79x27** wide rectangles, no square/small variant exists in the data
+      (square frames live in other files: `INVENTORY_BUTTONS.sti` 21x21/27x27,
+      `INVADD-ONS.sti` 23x22). Geometry `x = canvasRight - 131`,
+      `y = 9/45/81 + INTERFACE_START_Y` is verbatim upstream 1.13
+      (verified vs `0cc70519d~1` and the 2005 initial import) - unchanged by
+      the 4K work; buttons render pixel-native at every resolution, so what
+      looks oversized at 4K is the stock art, not a scaling bug. The 79-px
+      width also reaches 45 px into the radar's 88-px window anchored at
+      `canvasRight - 97` (radar drawn afterwards, explaining the reported
+      overlap at every resolution). Data provenance: InterFace.slf is
+      byte-identical to the Steam Wildfire install. **Resolution 2026-12-28:
+      accepted as intended Wildfire-era UI** (user confirmed the square
+      buttons they remembered were from pre-Wildfire JA2) - no code or art
+      change; closing as known-cosmetic, non-blocking.
+
+      **Cleanup audit (2026-12-28, post-verify):** all canvas-viewport diffs
+      reviewed line-by-line; two cosmetic defects fixed in
+      `Tactical/Interface Panels.cpp` (stale "world still fills the window"
+      comment in `InitNewInventorySystem`; lost tab indentation on the
+      TEAM-panel `RestoreExternBackgroundRect`). One real defect found and
+      repaired: a PowerShell `ReadAllText/WriteAllText` round-trip had
+      corrupted the CP1252 comment `//z³oty pistolet` (~line 7875, item 4520)
+      into UTF-8 U+FFFD; bytes restored from HEAD via git, file now has zero
+      replacement chars. **Lesson: never round-trip non-UTF-8 sources with
+      PowerShell text APIs — use byte surgery (python) for one-line fixes.**
+      Remaining dirty local state (deliberately left, user manages commits):
+      `gamedir/Ja2.ini` — 423-line diff is mostly the game re-serializing the
+      file during test sessions plus `SCREEN_RESOLUTION = 25`;
+      `gamedir/ddraw.ini` — upscale target 1280×720 → 3840×2160. Both are
+      runtime-local test state, not source changes; restore or commit at
+      user discretion.
 - [ ] Performance gate: profile `RenderWorld` + dirty-rect memcpy at 4K
       before committing to native rendering; software blit is ~6× the 1024
       fill cost. Fallback: Target A scaling or dirty-region tuning.
@@ -551,6 +717,9 @@ No zoom plumbing exists today (`gdScaleX/Y` are radar-only,
    right-anchors on the 1024×768 canvas — these do not agree today at 1080p
    either. Mitigation: P1 shim-first ordering (input inversion, then Tactical,
    then mechanical laptop sweep); never delete shims until consumers migrate.
+   Re-verification (2026-12-28): centering convention measured at ~318 matches
+   across 46 files (Laptop/ alone 239) — above the ~150 estimate; same
+   mechanics, wider sweep (see Wave 3 row + P1 audit note).
 2. **Software-blit fill rate at 4K** (~6× pixels; frame+back+save+Z ≈ 66 MB
    touched per full repaint). Mitigation: P2 profiling gate; Target A scaling
    as fallback; dirty-region tuning.
@@ -568,14 +737,22 @@ No zoom plumbing exists today (`gdScaleX/Y` are radar-only,
 
 **Known-unknowns to probe early (spikes, ≤0.5 day each):**
 
-* P1 spike: run the game at `SCREEN_RESOLUTION=25` windowed with the P0 preset
-  fix alone — measure how wrong each screen is before committing to the full
-  P1 refactor (may reveal cheaper shortcuts, e.g. most error is letterbox math).
+* ~~P1 spike: run the game at `SCREEN_RESOLUTION=25` windowed…~~ **DONE
+  (2026-12-28, wave 1, S1 fix in build):** main menu and Options render
+  centered and fill the window reasonably; remaining complaint is **small
+  text** (no `uiScale` yet — P3 font work). Cheap-shortcut signal: the
+  centering conventions look acceptable at 4K *for centered screens*; the
+  real damage is expected on right-anchor/raw-strip consumers (tactical
+  panels, strategic inventory) — verify those during Wave 3 per-screen
+  passes rather than before it.
 * P2 spike: measure actual `uiDestPitchBYTES` from the sysmem backend at 4K
   (confirms or kills S2 urgency); profile dirty-rect memcpy scaling.
-* Target A spike (third pass): verify cnc-ddraw's window scaler can run
-  nearest-neighbour (pixel-art crispness) at 2×/3× — decides whether `RENDER_SCALE`
-  ships as a cnc-ddraw config or needs the in-tree software NN blit.
+* ~~Target A spike (third pass): verify cnc-ddraw's window scaler can run
+  nearest-neighbour…~~ **RESOLVED (2026-12-28, wave 1):** cnc-ddraw supports NN
+  natively — `ddraw.ini` documents `shader=Nearest neighbor` (OpenGL renderer)
+  and d3d9-renderer filter value `0 = nearest-neighbor`. **`RENDER_SCALE` ships
+  as a cnc-ddraw config; no in-tree software NN blit needed.** (Local gamedir
+  currently uses `shader=Shaders\interpolation\catmull-rom-bilinear.glsl`.)
 
 ## Commit policy
 

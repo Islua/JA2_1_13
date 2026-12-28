@@ -192,12 +192,25 @@ Weight=400
 	props.initFromIniFile(GAME_INI_FILE);
     
 	gWinFontAdjust = (LONG)props.getIntProperty(L"Ja2 Settings", L"WIN_FONT_ADJUST", 0);
+
+	// 4K plan Wave 3 / P3: fold TOOLTIP_SCALE_FACTOR (ini percentage, >= 100;
+	// kept as the single UI-scale knob for now) into the global WinFont scale,
+	// so text metrics track the logical-canvas scale instead of staying at
+	// classic-preset point sizes on wide windows.
+	const LONG lTooltipScalePct = (LONG)props.getIntProperty(L"Ja2 Settings", L"TOOLTIP_SCALE_FACTOR", 100);
+	const LONG lScalePct = (lTooltipScalePct > 100) ? lTooltipScalePct : 100;
+
 	for (UINT16 i=0; i<WIN_LASTFONT; i++)
 	{
 		vfs::String name = props.getStringProperty(FontInfo[i].FontName, L"Name", FontInfo[i].LogFont.lfFaceName);
 		strncpy(FontInfo[i].LogFont.lfFaceName, name.utf8().c_str(), LF_FACESIZE);
-		
-		FontInfo[i].LogFont.lfHeight = gWinFontAdjust + (LONG)props.getIntProperty(FontInfo[i].FontName, "Height", FontInfo[i].LogFont.lfHeight);
+
+		// lfHeight is negative (top-down): scale magnitude, floor -1 (empty glyph).
+		const LONG lBase = (LONG)props.getIntProperty(FontInfo[i].FontName, "Height", FontInfo[i].LogFont.lfHeight);
+		LONG lScaled = (LONG)((llabs(lBase) * lScalePct + 50) / 100);
+		if (lScaled < 1) lScaled = 1;
+		const LONG lSigned = (lBase < 0) ? -lScaled : lScaled;
+		FontInfo[i].LogFont.lfHeight = gWinFontAdjust + lSigned;
 		FontInfo[i].LogFont.lfWeight = (LONG)props.getIntProperty(FontInfo[i].FontName, "Weight", FontInfo[i].LogFont.lfWeight);
 	}
 }

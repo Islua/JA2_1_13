@@ -87,7 +87,9 @@ void InitRadarScreenCoords( )
 	else
 	{
 		RADAR_WINDOW_STRAT_X 	= xResOffset + (xResSize - 97);
-		RADAR_WINDOW_STRAT_Y 	= (SCREEN_HEIGHT - 107);
+		// 4K plan Wave 3: radar sits inside the bottom panel - anchor to the
+		// letterbox canvas bottom, not the window bottom (see Bottom coords init).
+		RADAR_WINDOW_STRAT_Y 	= static_cast<INT16>(UI_BOTTOM_Y + 14);	// preserves the legacy (SCREEN_HEIGHT - 107) - (SCREEN_HEIGHT - 121) relationship
 		RADAR_WINDOW_TM_X 		= xResOffset + (xResSize - 97);
 		RADAR_WINDOW_SM_X 		= xResOffset + (xResSize - 97);
 	}

@@ -16,6 +16,7 @@ extern INT16 gsVIEWPORT_WINDOW_END_Y;
 extern INT16 gsVIEWPORT_END_X;
 extern INT16 gsVIEWPORT_END_Y;
 extern UINT16* gpZBuffer;
+extern UINT32 gsZBufferPitchBYTES;	// S2: real Z-buffer pitch (see renderworld.h)
 extern BOOLEAN	gfScrollInertia;
 
 
@@ -323,7 +324,10 @@ BOOLEAN RestoreBackgroundRects(void)
 			{
 				if ( gBackSaves[uiCount].fZBuffer )
 				{
-					Blt16BPPTo16BPP( (UINT16*)gpZBuffer, uiDestPitchBYTES, (UINT16 *)gBackSaves[uiCount].pZSaveArea, gBackSaves[uiCount].sWidth*2,
+					// S2: dest is the Z buffer - its pitch is the allocation-time
+					// one, not whatever surface this function happens to have
+					// locked. Save-area pitch stays compact (sWidth*2).
+					Blt16BPPTo16BPP( (UINT16*)gpZBuffer, (gsZBufferPitchBYTES ? gsZBufferPitchBYTES : uiDestPitchBYTES), (UINT16 *)gBackSaves[uiCount].pZSaveArea, gBackSaves[uiCount].sWidth*2,
 								gBackSaves[uiCount].sLeft , gBackSaves[uiCount].sTop,
 								0, 0,
 								gBackSaves[uiCount].sWidth, gBackSaves[uiCount].sHeight);
@@ -449,8 +453,9 @@ BOOLEAN SaveBackgroundRects(void)
 			}
 			else if(gBackSaves[uiCount].fZBuffer)
 			{
+				// S2: source is the Z buffer - use its allocation-time pitch.
 				Blt16BPPTo16BPP((UINT16 *)gBackSaves[uiCount].pZSaveArea, gBackSaves[uiCount].sWidth*2,
-							(UINT16 *)gpZBuffer, uiDestPitchBYTES,
+							(UINT16 *)gpZBuffer, (gsZBufferPitchBYTES ? gsZBufferPitchBYTES : uiDestPitchBYTES),
 							0, 0,
 							gBackSaves[uiCount].sLeft , gBackSaves[uiCount].sTop,
 							gBackSaves[uiCount].sWidth, gBackSaves[uiCount].sHeight);

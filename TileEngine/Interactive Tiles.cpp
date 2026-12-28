@@ -437,8 +437,8 @@ void GetLevelNodeScreenRect( LEVELNODE *pNode, SGPRect *pRect, INT16 sXPos, INT1
 			pTrav = &(TileElem->hTileSurface->pETRLEObject[ TileElem->usRegionIndex ] );
 		}
 
-		sScreenX = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) + (INT16)sTempX_S;
-		sScreenY = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + (INT16)sTempY_S;
+		sScreenX = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) + (INT16)sTempX_S;
+		sScreenY = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + (INT16)sTempY_S;
 
 		// Adjust for offset position on screen
 		sScreenX = sScreenX - gsRenderWorldOffsetX;

@@ -1367,8 +1367,8 @@ void DisplayWayPoints(void)
 
 		FloatFromCellToScreenCoordinates( dOffsetX, dOffsetY, &ScrnX, &ScrnY);
 
-		sScreenX = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) + (INT16)ScrnX;
-		sScreenY = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + (INT16)ScrnY;
+		sScreenX = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) + (INT16)ScrnX;
+		sScreenY = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + (INT16)ScrnY;
 
 		// Adjust for tiles height factor!
 		sScreenY -= gpWorldLevelData[sGridNo].sHeight;
@@ -3646,8 +3646,8 @@ void RenderCurrentSchedule()
 
 		FloatFromCellToScreenCoordinates( dOffsetX, dOffsetY, &ScrnX, &ScrnY);
 
-		sScreenX = ( ( gsVIEWPORT_END_X - gsVIEWPORT_START_X ) /2 ) + (INT16)ScrnX;
-		sScreenY = ( ( gsVIEWPORT_END_Y - gsVIEWPORT_START_Y ) /2 ) + (INT16)ScrnY;
+		sScreenX = ( ( gsVIEWPORT_START_X + gsVIEWPORT_END_X ) /2 ) + (INT16)ScrnX;
+		sScreenY = ( ( gsVIEWPORT_START_Y + gsVIEWPORT_END_Y ) /2 ) + (INT16)ScrnY;
 
 		// Adjust for tiles height factor!
 		sScreenY -= gpWorldLevelData[ iMapIndex ].sHeight;

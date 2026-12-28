@@ -252,10 +252,13 @@ static UINT8 MaxRenderedFaces()
 static void InitializeMercScrollArea()
 {
 	// Based on OverheadInterface.sti files
+	// 4K plan Wave 3 (interim): bottom-anchored UI joins the canvas frame of
+	// the X anchors above (letterbox canvas, not window). Bit-identical for
+	// classic presets where the canvas fills the window (offsets are 0).
 	gFacePanelXStart = 88 + xResOffset;
 	gFacePanelXEnd = SCREEN_WIDTH - xResOffset;
-	gFacePanelYStart = SCREEN_HEIGHT - 120;
-	gFacePanelYEnd = SCREEN_HEIGHT;
+	gFacePanelYStart = gsCanvasBottomY - 120;
+	gFacePanelYEnd = gsCanvasBottomY;
 }
 
 
@@ -346,7 +349,7 @@ static void InitializeMercScrollButtons()
 	// Button locations based on OverheadInterface.sti files
 	xNext = SCREEN_WIDTH - 17 - xResOffset;
 	xPrev = 89 + xResOffset;
-	y = SCREEN_HEIGHT - 19;
+	y = gsCanvasBottomY - 19;
 
 	// time compression buttons
 	gTacticalPlacementGUIPrevNextButtonImages[0] = LoadButtonImage( "INTERFACE\\map_screen_bottom_arrows.sti", 10, 1, -1, 3, -1 );
@@ -449,7 +452,7 @@ static void CreateTacticalPlacementGUIScrollBarRegion( void )
 	// Locations based on OverheadInterface.sti files
 	gScrollAreaXStart = 104 + xResOffset;
 	gScrollAreaXEnd = SCREEN_WIDTH - 18 - xResOffset;
-	gScrollAreaYStart = SCREEN_HEIGHT - 19;
+	gScrollAreaYStart = gsCanvasBottomY - 19;
 	gScrollAreaYEnd = gScrollAreaYStart + 11; //SLIDER_HEIGHT / SLIDER_WIDTH in Map Screen Interface Bottom.cpp;
 
 	MSYS_DefineRegion( &gTacticalPlacementGUISliderBarRegion,
@@ -616,25 +619,25 @@ void InitTacticalPlacementGUI()
 
 	//Create the buttons which provide automatic placements.
 	iTPButtons[ CLEAR_BUTTON ] =
-		QuickCreateButton( giOverheadButtonImages[ CLEAR_BUTTON ], 11 + xResOffset, SCREEN_HEIGHT - 148, BUTTON_NO_TOGGLE, MSYS_PRIORITY_HIGH,
+		QuickCreateButton( giOverheadButtonImages[ CLEAR_BUTTON ], 11 + xResOffset, gsCanvasBottomY - 148, BUTTON_NO_TOGGLE, MSYS_PRIORITY_HIGH,
 		DEFAULT_MOVE_CALLBACK, ClearPlacementsCallback );
 	SpecifyGeneralButtonTextAttributes( iTPButtons[ CLEAR_BUTTON ], gpStrategicString[ STR_TP_CLEAR ], BLOCKFONT, FONT_BEIGE, 141 );
 	SetButtonFastHelpText( iTPButtons[ CLEAR_BUTTON ], gpStrategicString[ STR_TP_CLEARHELP ] );
 	SetBtnHelpEndCallback( iTPButtons[ CLEAR_BUTTON ], FastHelpRemoved2Callback );
 	iTPButtons[ SPREAD_BUTTON ] =
-		QuickCreateButton( giOverheadButtonImages[ SPREAD_BUTTON ], 11 + xResOffset, SCREEN_HEIGHT - 113, BUTTON_NO_TOGGLE, MSYS_PRIORITY_HIGH,
+		QuickCreateButton( giOverheadButtonImages[ SPREAD_BUTTON ], 11 + xResOffset, gsCanvasBottomY - 113, BUTTON_NO_TOGGLE, MSYS_PRIORITY_HIGH,
 		DEFAULT_MOVE_CALLBACK, SpreadPlacementsCallback );
 	SpecifyGeneralButtonTextAttributes( iTPButtons[ SPREAD_BUTTON ], gpStrategicString[ STR_TP_SPREAD ], BLOCKFONT, FONT_BEIGE, 141 );
 	SetButtonFastHelpText( iTPButtons[ SPREAD_BUTTON ], gpStrategicString[ STR_TP_SPREADHELP ] );
 	SetBtnHelpEndCallback( iTPButtons[ SPREAD_BUTTON ], FastHelpRemovedCallback );
 	iTPButtons[ GROUP_BUTTON ] =
-		QuickCreateButton( giOverheadButtonImages[ GROUP_BUTTON ], 11 + xResOffset, SCREEN_HEIGHT - 78, BUTTON_TOGGLE, MSYS_PRIORITY_HIGH,
+		QuickCreateButton( giOverheadButtonImages[ GROUP_BUTTON ], 11 + xResOffset, gsCanvasBottomY - 78, BUTTON_TOGGLE, MSYS_PRIORITY_HIGH,
 		DEFAULT_MOVE_CALLBACK, GroupPlacementsCallback );
 	SpecifyGeneralButtonTextAttributes( iTPButtons[ GROUP_BUTTON ], gpStrategicString[ STR_TP_GROUP ], BLOCKFONT, FONT_BEIGE, 141 );
 	SetButtonFastHelpText( iTPButtons[ GROUP_BUTTON ], gpStrategicString[ STR_TP_GROUPHELP ] );
 	SetBtnHelpEndCallback( iTPButtons[ GROUP_BUTTON ], FastHelpRemovedCallback );
 	iTPButtons[ DONE_BUTTON ] =
-		QuickCreateButton( giOverheadButtonImages[ DONE_BUTTON ], 11 + xResOffset, SCREEN_HEIGHT - 43, BUTTON_NO_TOGGLE, MSYS_PRIORITY_HIGH,
+		QuickCreateButton( giOverheadButtonImages[ DONE_BUTTON ], 11 + xResOffset, gsCanvasBottomY - 43, BUTTON_NO_TOGGLE, MSYS_PRIORITY_HIGH,
 		DEFAULT_MOVE_CALLBACK, DoneOverheadPlacementClickCallback );
 	SpecifyGeneralButtonTextAttributes( iTPButtons[ DONE_BUTTON ], gpStrategicString[ STR_TP_DONE ], BLOCKFONT, FONT_BEIGE, 141 );
 	SetButtonFastHelpText( iTPButtons[ DONE_BUTTON ], gpStrategicString[ STR_TP_DONEHELP ] );
@@ -792,11 +795,11 @@ void InitTacticalPlacementGUI()
 
 		if (i % 2)
 		{
-			yp = SCREEN_HEIGHT - 68;
+			yp = gsCanvasBottomY - 68;
 		}
 		else
 		{
-			yp = SCREEN_HEIGHT - 119;
+			yp = gsCanvasBottomY - 119;
 		}
 
 		//yp = (i % 2) ? 412 : 361;
@@ -1150,11 +1153,11 @@ void RenderTacticalPlacementGUI()
 
 		if ( highlightedMercIndex % 2)
 		{
-			yp = SCREEN_HEIGHT - 71;
+			yp = gsCanvasBottomY - 71;
 		}
 		else
 		{
-			yp = SCREEN_HEIGHT - 122;
+			yp = gsCanvasBottomY - 122;
 		}
 
 		//yp = (gbHilightedMercID % 2) ? 412 : 361;
@@ -1171,8 +1174,8 @@ void RenderTacticalPlacementGUI()
 	//If the display is dirty render the entire panel.
 	if( gfTacticalPlacementGUIDirty )
 	{
-		BltVideoObjectFromIndex( FRAME_BUFFER, giOverheadPanelImage, 0, xResOffset, SCREEN_HEIGHT - 160, VO_BLT_SRCTRANSPARENCY, 0 );
-		InvalidateRegion( 0 + xResOffset, SCREEN_HEIGHT - 160, SCREEN_WIDTH, SCREEN_HEIGHT );
+		BltVideoObjectFromIndex( FRAME_BUFFER, giOverheadPanelImage, 0, xResOffset, gsCanvasBottomY - 160, VO_BLT_SRCTRANSPARENCY, 0 );
+		InvalidateRegion( 0 + xResOffset, gsCanvasBottomY - 160, SCREEN_WIDTH, SCREEN_HEIGHT );
 		gfTacticalPlacementGUIDirty = FALSE;
 		MarkButtonsDirty();
 		//DisableHilightsAndHelpText();
@@ -1193,11 +1196,11 @@ void RenderTacticalPlacementGUI()
 
 			if (i % 2)
 			{
-				yp = SCREEN_HEIGHT - 61;
+				yp = gsCanvasBottomY - 61;
 			}
 			else
 			{
-				yp = SCREEN_HEIGHT - 112;
+				yp = gsCanvasBottomY - 112;
 			}
 
 			// Shift the mouse region as well
@@ -1249,10 +1252,10 @@ void RenderTacticalPlacementGUI()
 
 		GetSectorIDString( gubPBSectorX, gubPBSectorY, gubPBSectorZ, str, TRUE );
 
-		mprintf(120 + xResOffset, SCREEN_HEIGHT - 145, L"%s %s -- %s...", gpStrategicString[ STR_TP_SECTOR ], str, gpStrategicString[ STR_TP_CHOOSEENTRYPOSITIONS ] );
+		mprintf(120 + xResOffset, gsCanvasBottomY - 145, L"%s %s -- %s...", gpStrategicString[ STR_TP_SECTOR ], str, gpStrategicString[ STR_TP_CHOOSEENTRYPOSITIONS ] );
 
 		//Shade out the part of the tactical map that isn't considered placable.
-		BlitBufferToBuffer(FRAME_BUFFER, guiSAVEBUFFER, 0, SCREEN_HEIGHT - 160, SCREEN_WIDTH, 160);
+		BlitBufferToBuffer(FRAME_BUFFER, guiSAVEBUFFER, 0, gsCanvasBottomY - 160, SCREEN_WIDTH, 160);
 
 		DisplayTacticalPlacementSlider();
 	}
@@ -1417,11 +1420,11 @@ void RenderTacticalPlacementGUI()
 
 		if (i % 2)
 		{
-			yp = SCREEN_HEIGHT - 61;
+			yp = gsCanvasBottomY - 61;
 		}
 		else
 		{
-			yp = SCREEN_HEIGHT - 112;
+			yp = gsCanvasBottomY - 112;
 		}
 
 		//yp = (i % 2) ? 422 : 371;

@@ -1,6 +1,7 @@
 	#include "mapscreen.h"
 	#include <stdio.h>
 	#include <stdarg.h>
+	#include "ScreenPresets.h"
 	#include "gameloop.h"
 	#include "sgp.h"
 	#include "vobject.h"
@@ -17853,7 +17854,10 @@ bool placeItemInVehicle(SOLDIERTYPE *pSoldier, OBJECTTYPE &item) {
 
 bool isWidescreenUI(void)
 {
-	return (iResolution == _1280x720);
+	// P1 (wave 2): delegate to the pure ScreenPresets predicate. Behaviour is
+	// identical today (legacy 720p pin); broadening to the wide design class
+	// lands with the Wave 3 migration of the art/coordinate call sites.
+	return sgp::IsWidescreenUILayout( iResolution, SCREEN_WIDTH, SCREEN_HEIGHT );
 }
 
 
