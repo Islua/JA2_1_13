@@ -25,15 +25,29 @@ add_executable(ja2_core_tests
   KeyMapStringToEnumStub.cpp
   LineDraw.cpp
   PhysMath.cpp
+  PcxLoader.cpp
   PopupBoxLayout.cpp
   QuantizePalette.cpp
   Rng.cpp
   ShadeMath.cpp
+  SimpleRenderUtils.cpp
+  StringICmp.cpp
+  TgaLoader.cpp
+  TileDatabaseIndex.cpp
+  IsometricGeometry.cpp
   TileCache.cpp
   VfsIniParser.cpp
+  VfsPath.cpp
+  VfsPathCore.cpp
+  VfsProfileStack.cpp
+  VfsStringCore.cpp
   VfsStringTools.cpp
   WordWrapLayout.cpp
   core_stubs.cpp
+  EncryptedFile.cpp
+  ExitGridTable.cpp
+  FileManStub.cpp
+  FogOfWar.cpp
   # Pure palette-shading primitives extracted from sgp/shading.cpp so the
   # render's shade/brighten math is unit-testable without DirectDraw.
   "${CMAKE_SOURCE_DIR}/sgp/shade math.cpp"
@@ -42,10 +56,29 @@ add_executable(ja2_core_tests
   "${CMAKE_SOURCE_DIR}/sgp/BufferMan.cpp"
   "${CMAKE_SOURCE_DIR}/sgp/line.cpp"
   "${CMAKE_SOURCE_DIR}/sgp/stringicmp.cpp"
+  # PCX image loader under test; PcxLoader.cpp supplies a Create16BPPPalette
+  # stub (plus the shared in-memory FileMan) so no disk or video runtime is
+  # needed.
+  "${CMAKE_SOURCE_DIR}/sgp/PCX.cpp"
+  # TGA importer under test; TgaLoader.cpp drives it through the shared
+  # in-memory FileMan fake (FileManStub).
+  "${CMAKE_SOURCE_DIR}/sgp/impTGA.cpp"
+  # +1-shifted string table decoder under test; EncryptedFile.cpp supplies
+  # the gGameExternalOptions global that inline Random() reads.
+  "${CMAKE_SOURCE_DIR}/Utils/Encrypted File.cpp"
   # LRU tile cache under test; TileCache.cpp supplies the only stubs needed
   # (file enumeration, tile-surface + structure loading), no DirectDraw.
   "${CMAKE_SOURCE_DIR}/TileEngine/Tile Cache.cpp"
+  # Tile database index math under test; TileDatabaseIndex.cpp installs a
+  # synthetic mini database and stubs the heavy world/editor dependencies.
+  "${CMAKE_SOURCE_DIR}/TileEngine/tiledef.cpp"
   "${CMAKE_SOURCE_DIR}/TileEngine/phys math.cpp"
+  # Isometric grid geometry under test; IsometricGeometry.cpp supplies the
+  # world/pathing/mouse stubs so the pure conversion math runs headless.
+  "${CMAKE_SOURCE_DIR}/TileEngine/Exit Grids.cpp"
+  "${CMAKE_SOURCE_DIR}/TileEngine/Fog Of War.cpp"
+  "${CMAKE_SOURCE_DIR}/TileEngine/Isometric Utils.cpp"
+  "${CMAKE_SOURCE_DIR}/TileEngine/Simple Render Utils.cpp"
   "${CMAKE_SOURCE_DIR}/Utils/KeyMap.cpp"
   # Popup box UI layer under test; PopupBoxLayout.cpp supplies the video/font
   # stubs so box geometry and screen clamping run headless.

@@ -277,3 +277,150 @@ TEST(LineDraw, RectangleRectOverloadMatchesCoordinates)
         }
     }
 }
+
+//=============================================================================
+// Clip math internals — Clipt / ClipPoint / Clip2D are non-static in line.cpp
+// (though absent from line.h), so the tests declare them here. They carry the
+// whole clipped-LineDraw behaviour and are worth pinning directly.
+//=============================================================================
+
+BOOL Clipt(FLOAT denom, FLOAT num, FLOAT *tE, FLOAT *tL);
+BOOL ClipPoint(int x, int y);
+BOOL Clip2D(int *ix0, int *iy0, int *ix1, int *iy1);
+
+namespace
+{
+    // Fixture with a deliberate non-origin, sub-canvas clip region:
+    // pitch 64 (32px), region x in [4,11], y in [2,9]. Restores defaults
+    // afterwards so other suites keep the 16x16 origin region.
+    class RegionFixture : public ::testing::Test
+    {
+    protected:
+        void SetUp() override
+        {
+            SetClippingRegionAndImageWidth(64, 4, 2, 8, 8);
+        }
+        void TearDown() override
+        {
+            SetClippingRegionAndImageWidth(kPixW * 2, 0, 0, kPixW, kPixH);
+        }
+    };
+}
+
+TEST_F(RegionFixture, ClipPointRespectsAllFourEdges)
+{
+    EXPECT_TRUE(ClipPoint(4, 2));   // top-left corner
+    EXPECT_TRUE(ClipPoint(11, 9));  // bottom-right corner
+    EXPECT_TRUE(ClipPoint(7, 5));   // interior
+    EXPECT_FALSE(ClipPoint(3, 5));  // one left
+    EXPECT_FALSE(ClipPoint(12, 5)); // one right
+    EXPECT_FALSE(ClipPoint(5, 1));  // one above
+    EXPECT_FALSE(ClipPoint(5, 10)); // one below
+}
+
+TEST_F(RegionFixture, CliptPositiveDenominatorUpdatesEntryBound)
+{
+    FLOAT tE = 0.0f, tL = 1.0f;
+    // t = 1/2 = 0.5: inside (0,1) => accept, tE moves to 0.5.
+    EXPECT_TRUE(Clipt(2.0f, 1.0f, &tE, &tL));
+    EXPECT_FLOAT_EQ(tE, 0.5f);
+    // t = 3/2 = 1.5 > tL => reject, bounds untouched by this call.
+    FLOAT tE2 = 0.0f, tL2 = 1.0f;
+    EXPECT_FALSE(Clipt(2.0f, 3.0f, &tE2, &tL2));
+    EXPECT_FLOAT_EQ(tE2, 0.0f);
+}
+
+TEST_F(RegionFixture, CliptNegativeDenominatorUpdatesExitBound)
+{
+    // denom < 0 mirrors the positive branch against the exit bound.
+    FLOAT tE = 0.0f, tL = 1.0f;
+    EXPECT_TRUE(Clipt(-2.0f, -1.0f, &tE, &tL)); // t = 0.5 < tL => tL = 0.5
+    EXPECT_FLOAT_EQ(tL, 0.5f);
+    FLOAT tE2 = 0.0f, tL2 = 1.0f;
+    EXPECT_FALSE(Clipt(-2.0f, 1.0f, &tE2, &tL2)); // t = -0.5 < tE => reject
+}
+
+TEST_F(RegionFixture, CliptZeroDenominatorIsParallelTest)
+{
+    // denom == 0: a positive offset means the line runs parallel OUTSIDE
+    // the boundary (reject); zero or negative means inside (accept).
+    FLOAT tE = 0.0f, tL = 1.0f;
+    EXPECT_FALSE(Clipt(0.0f, 5.0f, &tE, &tL));
+    EXPECT_TRUE(Clipt(0.0f, 0.0f, &tE, &tL));
+    EXPECT_TRUE(Clipt(0.0f, -3.0f, &tE, &tL));
+}
+
+TEST_F(RegionFixture, Clip2DEntirelyInsideKeepsEndpoints)
+{
+    int x0 = 5, y0 = 3, x1 = 10, y1 = 8;
+    EXPECT_TRUE(Clip2D(&x0, &y0, &x1, &y1));
+    EXPECT_EQ(x0, 5);
+    EXPECT_EQ(y0, 3);
+    EXPECT_EQ(x1, 10);
+    EXPECT_EQ(y1, 8);
+}
+
+TEST_F(RegionFixture, Clip2DPointInsideVisiblePointOutsideInvisible)
+{
+    int px = 6, py = 6;
+    EXPECT_TRUE(Clip2D(&px, &py, &px, &py));
+    // Zero-length line fully outside: first branch rejects via ClipPoint.
+    int ox = 20, oy = 20;
+    EXPECT_FALSE(Clip2D(&ox, &oy, &ox, &oy));
+}
+
+TEST_F(RegionFixture, Clip2DClipsBothEndsOfDiagonalThroughRegion)
+{
+    // (0,0) -> (20,20) crosses the corner region; visible segment must be
+    // clamped into [4,11] x [2,9] at both ends.
+    int x0 = 0, y0 = 0, x1 = 20, y1 = 20;
+    EXPECT_TRUE(Clip2D(&x0, &y0, &x1, &y1));
+    EXPECT_GE(x0, 4);
+    EXPECT_GE(y0, 2);
+    EXPECT_LE(x1, 11);
+    EXPECT_LE(y1, 9);
+    // Diagonal slope preserved after integer truncation.
+    EXPECT_GE((x1 - x0), 1);
+    EXPECT_EQ((x1 - x0), (y1 - y0));
+}
+
+TEST_F(RegionFixture, Clip2DVerticalLineClipsToEndsInsideRegion)
+{
+    // Vertical at x=10 from y=-5 to y=20: entry t=(2-(-5))/25, exit
+    // t=(-5-9)/(-25); result must land exactly on the region ends.
+    int x0 = 10, y0 = -5, x1 = 10, y1 = 20;
+    EXPECT_TRUE(Clip2D(&x0, &y0, &x1, &y1));
+    EXPECT_EQ(x0, 10);
+    EXPECT_EQ(y0, 2);
+    EXPECT_EQ(x1, 10);
+    EXPECT_EQ(y1, 9);
+}
+
+TEST_F(RegionFixture, Clip2DLineMissesRegionEntirelyEndpointsUnclamped)
+{
+    // Fully right of the region: Clipt rejects at the first X bound and the
+    // endpoints are written back unchanged.
+    int x0 = 12, y0 = 3, x1 = 15, y1 = 8;
+    EXPECT_FALSE(Clip2D(&x0, &y0, &x1, &y1));
+    EXPECT_EQ(x0, 12);
+    EXPECT_EQ(x1, 15);
+}
+
+TEST(LineDrawNoClip, UnclippedDrawAgreesWithClippedForInsideLines)
+{
+    // The fClip==FALSE contract: same raster, no region check. In-region
+    // coordinates must produce identical pixels either way.
+    Canvas clipped, raw;
+    LineDraw(TRUE, 2, 2, 13, 9, kColor, clipped.Data());
+    LineDraw(FALSE, 2, 2, 13, 9, kColor, raw.Data());
+    for (int y = 0; y < kPixH; ++y)
+    {
+        for (int x = 0; x < kPixW; ++x)
+        {
+            EXPECT_EQ(raw.Pixel(x, y), clipped.Pixel(x, y));
+        }
+    }
+    PixelDraw(TRUE, 7, 4, kColor, clipped.Data());
+    PixelDraw(FALSE, 7, 4, kColor, raw.Data());
+    EXPECT_EQ(raw.Pixel(7, 4), clipped.Pixel(7, 4));
+}
