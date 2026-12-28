@@ -158,108 +158,300 @@ BOOLEAN GetMLGFilename( SGPFILENAME filename, UINT16 usMLGGraphicID )
 				sprintf( filename, "LAPTOP\\BobbyRayAd_21.sti" );
 				return TRUE;
 			case MLG_BOBBYRAYLINK:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\BobbyRayLink_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\BobbyRayLink.sti" );
 				return TRUE;
 			case MLG_CLOSED:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\Closed_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\Closed.sti" );
 				return TRUE;
 			case MLG_CONFIRMORDER:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\ConfirmOrder_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\ConfirmOrder.sti" );
 				return TRUE;
 			case MLG_DESKTOP:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\desktop_german.pcx" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\desktop.pcx" );
 				return TRUE;
 			case MLG_FUNERALAD9:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\FuneralAd_12_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\FuneralAd_9.sti" );
 				return TRUE;
 			case MLG_GOLDPIECEBUTTONS:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\goldpiecebuttons_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "INTERFACE\\goldpiecebuttons.sti" );
 				return TRUE;
 			case MLG_HISTORY:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\history_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\history.sti" );
 				return TRUE;
 			case MLG_IMPSYMBOL:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "German\\IMPSymbol_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\IMPSymbol.sti" );
 				return TRUE;
 			case MLG_INSURANCEAD10:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\insurancead_10_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\insurancead_10.sti" );
 				return TRUE;
 			case MLG_INSURANCELINK:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\insurancelink_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\insurancelink.sti" );
 				return TRUE;
 			case MLG_INSURANCETITLE:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\largetitle_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\largetitle.sti" );
 				return TRUE;
 			case MLG_LARGEFLORISTSYMBOL:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\LargeSymbol_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\LargeSymbol.sti" );
 				return TRUE;
 			case MLG_SMALLFLORISTSYMBOL:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\SmallSymbol_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\SmallSymbol.sti" );
 				return TRUE;
 			case MLG_MCGILLICUTTYS:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\McGillicuttys_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\McGillicuttys.sti" );
 				return TRUE;
 			case MLG_MORTUARY:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\Mortuary_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\Mortuary.sti" );
 				return TRUE;
 			case MLG_MORTUARYLINK:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\MortuaryLink_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\MortuaryLink.sti" );
 				return TRUE;
 			case MLG_PREBATTLEPANEL:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\PreBattlePanel_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "INTERFACE\\PreBattlePanel.sti" );
 				return TRUE;
 			case MLG_PREBATTLEPANEL_800x600:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf(filename, "GERMAN\\PreBattlePanel_800x600_german.sti");
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "INTERFACE\\PreBattlePanel_800x600.sti" );
 				return TRUE;
 			case MLG_PREBATTLEPANEL_1024x768:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf(filename, "GERMAN\\PreBattlePanel_1024x768_german.sti");
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "INTERFACE\\PreBattlePanel_1024x768.sti" );
 				return TRUE;
 			case MLG_PREBATTLEPANEL_1280x720:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf(filename, "GERMAN\\PreBattlePanel_1280x720_german.sti");
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "INTERFACE\\PreBattlePanel_1280x720.sti" );
 				return TRUE;
 			case MLG_SMALLTITLE:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\SmallTitle_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\SmallTitle.sti" );
 				return TRUE;
 			case MLG_STATSBOX:
 				//Same file
 				sprintf( filename, "LAPTOP\\StatsBox.sti" );
 				return TRUE;
 			case MLG_STOREPLAQUE:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\StorePlaque_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\BobbyStorePlaque.sti" );
 				return TRUE;
 			case MLG_TITLETEXT:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\titletext_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LOADSCREENS\\titletext.sti" );
 				return TRUE;
 			case MLG_TITLETEXT_MP:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\titletext_mp_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LOADSCREENS\\titletext_mp.sti" );
 				return TRUE;
 			case MLG_TOALUMNI:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\ToAlumni_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\ToAlumni.sti" );
 				return TRUE;
 			case MLG_TOMUGSHOTS:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\ToMugShots_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\ToMugShots.sti" );
 				return TRUE;
 			case MLG_TOSTATS:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\ToStats_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\ToStats.sti" );
 				return TRUE;
 			case MLG_WARNING:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\Warning_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\Warning.sti" );
 				return TRUE;
 			case MLG_YOURAD13:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\YourAd_13_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "LAPTOP\\YourAd_13.sti" );
 				return TRUE;
 			case MLG_OPTIONHEADER:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\optionscreenaddons_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "INTERFACE\\optionscreenaddons.sti" );
 				return TRUE;
 			case MLG_LOADSAVEHEADER:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\loadscreenaddons_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "INTERFACE\\loadscreenaddons.sti" );
 				return TRUE;
 			case MLG_ORDERGRID:
 				//Same file
 				sprintf( filename, "LAPTOP\\OrderGrid.sti" );
 				return TRUE;
 			case MLG_SPLASH:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "German\\splash_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "INTERFACE\\splash.sti" );
 				return TRUE;
 //inshy: Same graphic (no translation needed)
 			case MLG_BOBBYRAYTITLE:
@@ -269,7 +461,13 @@ BOOLEAN GetMLGFilename( SGPFILENAME filename, UINT16 usMLGGraphicID )
 				sprintf( filename, "LAPTOP\\BR.STI" );
 				return TRUE;
 			case MLG_MP_GOLDPIECEBUTTONS:
+				// localized graphic is optional - the mod ships English assets
+				// only. Check AFTER filling the name (an earlier version tested
+				// the uninitialized buffer and always fell through).
 				sprintf( filename, "GERMAN\\MPGOLDPIECEBUTTONS_german.sti" );
+				if( FileExists( filename ) )
+					return TRUE;
+				sprintf( filename, "INTERFACE\\MPGOLDPIECEBUTTONS.sti" );
 				return TRUE;
 		}
 

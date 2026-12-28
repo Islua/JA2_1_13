@@ -189,6 +189,9 @@ void vfs::String::as_utf16(const char* str, vfs::String::str_t &str16)
 
 	if(str == NULL)
 	{
+		// clear the out-param: leaving stale content behind made callers
+		// treat a previous conversion result as a successful null-input one
+		str16.clear();
 		return;
 	}
 	try

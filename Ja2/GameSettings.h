@@ -121,6 +121,11 @@ enum
 	// persists SCREEN_RESOLUTION to Ja2.ini; applies on the next launch.
 	TOPTION_RESOLUTION,
 
+	// Language: cycles the 8 built-in languages. Applies LIVE (string tables
+	// are pointers rebound via BindLanguageStrings) and persists the choice
+	// to Language.ini. NOT a boolean in fOptions (like the two above).
+	TOPTION_LANGUAGE,
+
 	// arynn: Debug/Cheat
 	TOPTION_CHEAT_MODE_OPTIONS_HEADER,
 	TOPTION_FORCE_BOBBY_RAY_SHIPMENTS,			// force all pending Bobby Ray shipments

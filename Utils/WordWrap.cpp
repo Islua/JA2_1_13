@@ -1056,8 +1056,24 @@ void CleanOutControlCodesFromString(STR16 pSourceString, STR16 pDestString)
 	{
 		if( pSourceString[ iSourceCounter + 1 ] == 0 )
 		{
+			// last character: strip it only when it is a control code -
+			// stripping ANY trailing character silently dropped the last
+			// letter of plain strings (e.g. "plain text" -> "plain tex")
 			fRemoveCurrentCharAndNextChar = FALSE;
-			fRemoveCurrentChar = TRUE;
+			switch ( pSourceString[ iSourceCounter ] )
+			{
+				case TEXT_CODE_CENTER:
+				case TEXT_CODE_NEWCOLOR:
+				case TEXT_CODE_BOLD:
+				case TEXT_CODE_DEFCOLOR:
+				case TEXT_CODE_NEWLINE:
+					fRemoveCurrentChar = TRUE;
+					break;
+
+				default:
+					fRemoveCurrentChar = FALSE;
+					break;
+			}
 		}
 		else
 		{

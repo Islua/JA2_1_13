@@ -965,26 +965,24 @@ void SGPExit(void)
 }
 
 /**
- * SyncDdrawIniWindowMode - mirrors the engine-side WINDOW_MODE setting into
- * the cnc-ddraw wrapper config (ddraw.ini) so Ja2.ini stays the single
- * authoritative source for how the window is presented.
+ * UpdateDdrawIniKeys - sets one or more key=value pairs inside the active
+ * [ddraw] section of the cnc-ddraw wrapper config (ddraw.ini), appending
+ * missing keys. Commented-out lines are skipped; every other setting and
+ * comment is preserved.
  *
  * cnc-ddraw reads ddraw.ini before the engine starts, so a change here only
- * affects the NEXT launch (with savesettings=1 the wrapper rewrites its own
- * file on exit; the engine re-syncs on every start, so states converge).
- * Only the windowed/fullscreen keys inside the active [ddraw] section are
- * touched — every other setting (size, position, shaders, ...) is preserved.
- * Does nothing silently when ddraw.ini is missing or unwritable.
+ * affects the NEXT launch (the engine re-syncs on every start, so states
+ * converge). Does nothing silently when ddraw.ini is missing or unwritable.
  *
- * Inputs:  iWindowMode - 0 = fullscreen    (windowed=false)
- *                        1 = borderless    (windowed=true,  fullscreen=true)
- *                        2 = bordered window (windowed=true, fullscreen=false)
- * Outputs: none. Writes ddraw.ini only if a value actually changed.
+ * Inputs:  oKeys - (key, value) pairs; keys compared case-insensitively
+ * Outputs: none. Writes ddraw.ini only when the file is writable.
  */
-static void SyncDdrawIniWindowMode( INT32 iWindowMode )
+static void UpdateDdrawIniKeys( std::vector< std::pair<std::string, std::string> > const& oKeys )
 {
-	const CHAR8* szWindowed   = ( iWindowMode == 0 ) ? "false" : "true";
-	const CHAR8* szFullscreen = ( iWindowMode == 2 ) ? "false" : "true";
+	if( oKeys.empty() )
+	{
+		return;
+	}
 
 	std::ifstream file( "ddraw.ini" );
 	if( !file.is_open() )
@@ -1039,8 +1037,8 @@ static void SyncDdrawIniWindowMode( INT32 iWindowMode )
 		}
 	}
 
-	bool bWinSet = false;
-	bool bFullSet = false;
+	// apply the requested keys in place
+	std::vector< BOOLEAN > bApplied( oKeys.size(), FALSE );
 	for( INT32 i = sStart; i < sEnd; i++ )
 	{
 		std::string t = lines[i];
@@ -1059,30 +1057,32 @@ static void SyncDdrawIniWindowMode( INT32 iWindowMode )
 		{
 			key[c] = ( CHAR8 )tolower( ( unsigned char )key[c] );
 		}
-		if( key == "windowed" )
+		for( size_t k = 0; k < oKeys.size(); k++ )
 		{
-			lines[i] = std::string( "windowed=" ) + szWindowed;
-			bWinSet = true;
-		}
-		else if( key == "fullscreen" )
-		{
-			lines[i] = std::string( "fullscreen=" ) + szFullscreen;
-			bFullSet = true;
+			std::string want = oKeys[k].first;
+			for( size_t c = 0; c < want.size(); c++ )
+			{
+				want[c] = ( CHAR8 )tolower( ( unsigned char )want[c] );
+			}
+			if( key == want )
+			{
+				lines[i] = oKeys[k].first + "=" + oKeys[k].second;
+				bApplied[k] = TRUE;
+			}
 		}
 	}
 
 	// append keys that the file doesn't have yet
-	if( !bWinSet || !bFullSet )
+	std::vector<std::string> add;
+	for( size_t k = 0; k < oKeys.size(); k++ )
 	{
-		std::vector<std::string> add;
-		if( !bWinSet )
+		if( !bApplied[k] )
 		{
-			add.push_back( std::string( "windowed=" ) + szWindowed );
+			add.push_back( oKeys[k].first + "=" + oKeys[k].second );
 		}
-		if( !bFullSet )
-		{
-			add.push_back( std::string( "fullscreen=" ) + szFullscreen );
-		}
+	}
+	if( !add.empty() )
+	{
 		lines.insert( lines.begin() + sEnd, add.begin(), add.end() );
 	}
 
@@ -1096,6 +1096,63 @@ static void SyncDdrawIniWindowMode( INT32 iWindowMode )
 		out << lines[i] << "\r\n";
 	}
 	out.close();
+}
+
+/**
+ * SyncDdrawIniWindowMode - mirrors the engine-side WINDOW_MODE setting into
+ * the cnc-ddraw wrapper config (ddraw.ini) so Ja2.ini stays the single
+ * authoritative source for how the window is presented.
+ *
+ * Inputs:  iWindowMode - 0 = fullscreen    (windowed=false)
+ *                        1 = borderless    (windowed=true,  fullscreen=true)
+ *                        2 = bordered window (windowed=true, fullscreen=false)
+ * Outputs: none.
+ */
+static void SyncDdrawIniWindowMode( INT32 iWindowMode )
+{
+	const CHAR8* szWindowed   = ( iWindowMode == 0 ) ? "false" : "true";
+	const CHAR8* szFullscreen = ( iWindowMode == 2 ) ? "false" : "true";
+
+	std::vector< std::pair<std::string, std::string> > keys;
+	keys.push_back( std::make_pair( std::string( "windowed" ), std::string( szWindowed ) ) );
+	keys.push_back( std::make_pair( std::string( "fullscreen" ), std::string( szFullscreen ) ) );
+	UpdateDdrawIniKeys( keys );
+}
+
+/**
+ * SyncDdrawIniResolution - mirrors the chosen screen resolution into the
+ * cnc-ddraw window size (width/height keys of ddraw.ini).
+ *
+ * With non-zero width/height cnc-ddraw PINS the window to that exact size
+ * and ignores the size the game requests - a resolution change must update
+ * these keys too, or the relaunched window keeps its old dimensions while
+ * only the internal (letterboxed) rendering changes. 0 means "use the size
+ * the game asks for". Fullscreen resets both to 0: the wrapper stretches
+ * to the screen itself there.
+ *
+ * Inputs:  iWindowMode - WINDOW_MODE value (0 = fullscreen)
+ *          iResX, iResY - requested window size in pixels
+ * Outputs: none. Writes ddraw.ini when a value changes.
+ */
+static void SyncDdrawIniResolution( INT32 iWindowMode, INT32 iResX, INT32 iResY )
+{
+	INT32 iW = 0;
+	INT32 iH = 0;
+	if( iWindowMode != 0 && iResX > 0 && iResY > 0 )
+	{
+		iW = iResX;
+		iH = iResY;
+	}
+
+	CHAR8 szW[16] = {};
+	CHAR8 szH[16] = {};
+	sprintf( szW, "%d", iW );
+	sprintf( szH, "%d", iH );
+
+	std::vector< std::pair<std::string, std::string> > keys;
+	keys.push_back( std::make_pair( std::string( "width" ), std::string( szW ) ) );
+	keys.push_back( std::make_pair( std::string( "height" ), std::string( szH ) ) );
+	UpdateDdrawIniKeys( keys );
 }
 
 /**
@@ -1237,6 +1294,107 @@ void SetWindowModeOption( INT32 iMode )
 }
 
 /**
+ * CycleLanguageOption - advances the game language to the next entry of
+ * i18n::languageNames, applies it live (SetLanguageFromName resolves the
+ * enum + layout constants, BindLanguageStrings rebinds every UI string
+ * pointer) and persists the name to Language.ini ([Language] LANGUAGE=...).
+ * The Options screen refreshes itself in place after the call, so menus the
+ * player navigates to afterwards are in the new language; screens built
+ * before the switch pick it up on their next entry (full effect next launch).
+ *
+ * Inputs:  none
+ * Outputs: none. Side effects: g_lang rebound, tables rebound, Language.ini
+ *          written.
+ */
+void CycleLanguageOption()
+{
+	const size_t cLangs = sizeof(i18n::languageNames) / sizeof(i18n::languageNames[0]);
+	// g_lang is only ever set from languageNames (SetLanguageFromName), so a
+	// miss can only happen after memory corruption; fall back to the first
+	// entry (English) instead of cycling from an arbitrary index.
+	size_t iCurrent = 0;
+	bool bFound = FALSE;
+	for( size_t i = 0; i < cLangs; ++i )
+	{
+		if( i18n::languageNames[i].lang == g_lang )
+		{
+			iCurrent = i;
+			bFound = TRUE;
+			break;
+		}
+	}
+	if( !bFound )
+	{
+		FastDebugMsg( String( "CycleLanguageOption: current language enum not in languageNames; resetting to first entry" ) );
+		iCurrent = 0;
+	}
+
+	auto& next = i18n::languageNames[(iCurrent + 1) % cLangs];
+	SetLanguageFromName( next.name );   // sets g_lang + layout constants
+	BindLanguageStrings( g_lang );      // rebind all string table pointers
+
+	// persist so the choice survives restarts (Language.ini is the
+	// authoritative source; it overrides the Ja2.ini LANGUAGE key)
+	std::ofstream out( std::string{ LANGUAGE_INI_FILE } ); // string ctor: MSVC fstream has no string_view overload
+	if( out.is_open() )
+	{
+		out << "[Language]\r\nLANGUAGE = " << next.name << "\r\n";
+	}
+	if( !out )
+	{
+		// read-only directory, disk full, ... - the live switch still worked,
+		// but the choice silently reverts on next launch; surface the failure.
+		FastDebugMsg( String( "CycleLanguageOption: could not persist language '%s' to %s", next.name, std::string{ LANGUAGE_INI_FILE }.c_str() ) );
+	}
+}
+
+/**
+ * GetScreenResolutionSize - pixel dimensions for a SCREEN_RESOLUTION value.
+ * Mirrors the GetScreenResolutionName mapping and the ApplyScreenResolution
+ * default (unset resolves to 800x600); Custom/unknown values report no size.
+ *
+ * Inputs:  iRes - SCREEN_RESOLUTION enum value (-1 = unset)
+ * Outputs: TRUE and oW/oH filled for known presets; FALSE otherwise.
+ */
+static BOOLEAN GetScreenResolutionSize( INT32 iRes, INT32& oW, INT32& oH )
+{
+	if( iRes == -1 )
+	{
+		oW = 800;
+		oH = 600;
+		return TRUE;
+	}
+
+	switch( iRes )
+	{
+	case 0:  oW = 640;  oH = 480;  break;
+	case 1:  oW = 720;  oH = 400;  break;
+	case 2:  oW = 800;  oH = 600;  break;
+	case 3:  oW = 1024; oH = 600;  break;
+	case 4:  oW = 1280; oH = 720;  break;
+	case 5:  oW = 1024; oH = 768;  break;
+	case 6:  oW = 1280; oH = 768;  break;
+	case 9:  oW = 1280; oH = 800;  break;
+	case 11: oW = 1600; oH = 900;  break;
+	case 12: oW = 1280; oH = 960;  break;
+	case 15: oW = 1280; oH = 1024; break;
+	case 17: oW = 1600; oH = 1024; break;
+	case 20: oW = 1920; oH = 1080; break;
+	case 21: oW = 1600; oH = 1200; break;
+	case 22: oW = 1920; oH = 1200; break;
+	case 23: oW = 2560; oH = 1440; break;
+	case 24: oW = 2560; oH = 1600; break;
+	case 25: oW = 3840; oH = 2160; break;
+	case 27: oW = 3440; oH = 1440; break;
+	case 28: oW = 3840; oH = 2400; break;
+	case 29: oW = 4096; oH = 2160; break;
+	case 30: oW = 5120; oH = 2880; break;
+	default: return FALSE;	// 26 = Custom and unknown values: no fixed size
+	}
+	return TRUE;
+}
+
+/**
  * SetScreenResolutionOption - runtime entry point used by the Options screen
  * to change the screen resolution preset. Persists SCREEN_RESOLUTION to
  * Ja2.ini; the new resolution applies on the NEXT launch (video surfaces
@@ -1254,6 +1412,16 @@ void SetScreenResolutionOption( INT32 iResolution )
 
 	giScreenResolution = iResolution;
 	SetJa2SettingsIniInt( "SCREEN_RESOLUTION", iResolution );
+
+	// cnc-ddraw pins the window to its width/height keys when they are set, so
+	// the wrapper size must follow the resolution or the relaunch would keep
+	// the old window dimensions (only the internal render size would change).
+	INT32 iNewW = 0;
+	INT32 iNewH = 0;
+	if( GetScreenResolutionSize( iResolution, iNewW, iNewH ) )
+	{
+		SyncDdrawIniResolution( giWindowMode, iNewW, iNewH );
+	}
 }
 
 /**
@@ -1601,6 +1769,18 @@ void GetRuntimeSettings( )
 		if ( bCncDdraw )
 		{
 			SyncDdrawIniWindowMode( iWindowMode );
+		}
+	}
+
+	// keep the wrapper window size in step with the configured resolution
+	// (no-op without ddraw.ini; unknown/custom sizes leave the keys alone)
+	if( bCncDdraw )
+	{
+		INT32 iStartW = 0;
+		INT32 iStartH = 0;
+		if( GetScreenResolutionSize( iResolution, iStartW, iStartH ) )
+		{
+			SyncDdrawIniResolution( giWindowMode, iStartW, iStartH );
 		}
 	}
 

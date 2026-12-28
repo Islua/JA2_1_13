@@ -35,8 +35,12 @@
 /*************************************************************************************/
 
 vfs::CReadLine::CReadLine(vfs::tReadableFile& rFile, bool autoControlFile)
-	: _file(rFile), _buffer_pos(0), _auto_ctrl_file(autoControlFile)
+	: _file(rFile), _buffer_pos(0), _buffer_last(0), _auto_ctrl_file(autoControlFile)
 {
+	// _buffer_last must start at 0, not garbage: for an empty file (or a file
+	// fully consumed before construction) fillBuffer() keeps _buffer_last at
+	// its previous value, and fromBuffer()'s "_buffer_pos < _buffer_last" scan
+	// over indeterminate memory spun forever yielding empty lines.
 	memset(_buffer,0,sizeof(_buffer));
 
 	vfs::COpenReadFile rfile(&_file);
@@ -149,10 +153,18 @@ bool vfs::CReadLine::fromBuffer(std::string& line)
 						_buffer_pos++;
 						return true;
 					}
-					else
+					if( (_buffer_pos < BUFFER_SIZE) && *temp )
 					{
-						done = !fillBuffer(true);
+						// Lone CR terminated by an ordinary character ("a\rb\rc\r\n"):
+						// treat the CR as the line break and keep the line collected so
+						// far. The old code fell through to fillBuffer() here, which
+						// discarded the partial line and silently returned only the text
+						// after the stray CR.
+						return true;
 					}
+					// CR sits at the buffer limit (or at the NUL past it): refill and
+					// continue scanning in the next run.
+					done = !fillBuffer(true);
 				}
 				else if(*temp == '\n' || *temp == 0)
 				{
@@ -211,8 +223,21 @@ bool vfs::CTokenizer::next(vfs::String& token, vfs::String::char_t delimeter)
 		}
 		else
 		{
-			// last or only entry
-			token.r_wcs().assign(vfs::trimString(m_list,m_current,m_list.length()).c_wcs());
+			// last or only entry.
+			// Guard: when the previous token ended exactly at a trailing
+			// delimiter (m_current >= length) or the remainder is whitespace,
+			// there is no entry left; emitting "" here made callers such as
+			// getStringListProperty collect a phantom empty list item.
+			if(m_current >= m_list.length())
+			{
+				return false;
+			}
+			vfs::String last = vfs::trimString(m_list,m_current,m_list.length());
+			if(last.empty())
+			{
+				return false;
+			}
+			token.r_wcs().assign(last.c_wcs());
 		}
 		return true;
 	}

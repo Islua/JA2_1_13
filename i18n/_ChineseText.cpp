@@ -6601,6 +6601,7 @@ STR16		zOptionsToggleText[] =
 	L"Improved lighting",
 	L"Window mode",		// TOPTION_WINDOW_MODE: cycles window presentation mode (applies next launch)
 	L"Resolution",		// TOPTION_RESOLUTION: cycles screen resolution (applies next launch)
+	L"Language",		// TOPTION_LANGUAGE: cycles the in-game language (applies immediately)
 	L"--作弊模式选项--",				// TOPTION_CHEAT_MODE_OPTIONS_HEADER,
 	L"强制 Bobby Ray 送货",				// force all pending Bobby Ray shipments
 	L"-----------------",				// TOPTION_CHEAT_MODE_OPTIONS_END
@@ -6725,6 +6726,7 @@ STR16	zOptionsScreenHelpText[] =
 	L"When ON, the ingame lighting will be more detailed. Does not affect gameplay visibility",
 	L"Cycles the window presentation mode: fullscreen, borderless, or bordered window. Takes effect on the next game launch.",		// TOPTION_WINDOW_MODE help (TODO: translate)		// TOPTION_WINDOW_MODE help
 	L"Cycles the screen resolution. Takes effect on the next game launch.",		// TOPTION_RESOLUTION help
+	L"Switches the in-game language. Applies immediately; persists via Language.ini.",		// TOPTION_LANGUAGE help
 	L"(text not rendered)TOPTION_CHEAT_MODE_OPTIONS_HEADER",
 	L"强制 Bobby Ray 出货",
 	L"(text not rendered)TOPTION_CHEAT_MODE_OPTIONS_END",

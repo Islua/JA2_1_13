@@ -186,73 +186,100 @@ INT32 GetCachedTile( const STR8 cFilename )
 		}
 	}
 
-	// Check if max size has been reached
-	if ( guiCurTileCacheSize == guiMaxTileCacheSize )
-	{
-		// cache out least used file
-		for ( cnt = 0; cnt < guiCurTileCacheSize; cnt++ )
-		{
-			if ( gpTileCache[ cnt ].sHits < sMostHits )
-			{
-					sMostHits = gpTileCache[ cnt ].sHits;
-					ubLowestIndex = cnt;
-			}
-		}
+	// Find an empty slot first. Only when no slot is free do we have to
+	// evict; RemoveCachedTile() can leave NULL-imagery holes behind without
+	// shrinking guiCurTileCacheSize, so such holes must be reused instead of
+	// triggering an eviction of a still-loaded tile.
+	UINT32 iInsertIndex = (UINT32)-1;
 
-		// Bump off lowest index
-		DeleteTileSurface( gpTileCache[ ubLowestIndex ].pImagery );
-
-		// Decrement
-		gpTileCache[ ubLowestIndex ].sHits = 0;
-		gpTileCache[ ubLowestIndex ].pImagery = NULL;
-		gpTileCache[ ubLowestIndex ].sStructRefID = -1;
-	}
-
-	// If here, Insert at an empty slot
-	// Find an empty slot
 	for ( cnt = 0; cnt < guiMaxTileCacheSize; cnt++ )
 	{
 		if ( gpTileCache[ cnt ].pImagery == NULL )
 		{
-			// Insert here
-			gpTileCache[ cnt ].pImagery = LoadTileSurface( cFilename );
+			iInsertIndex = cnt;
+			break;
+		}
+	}
 
+	if ( iInsertIndex == (UINT32)-1 && guiCurTileCacheSize == guiMaxTileCacheSize )
+	{
+		// Cache out the least used file. Holes (pImagery == NULL) are skipped:
+		// DeleteTileSurface() would dereference NULL, and a hole is a better
+		// victim anyway. bAnyLoaded guards the case where every slot in range
+		// is a hole - then nothing is loaded and no eviction is needed.
+		BOOLEAN bAnyLoaded = FALSE;
+
+		for ( cnt = 0; cnt < guiCurTileCacheSize; cnt++ )
+		{
 			if ( gpTileCache[ cnt ].pImagery == NULL )
 			{
-				return( -1 );
+				continue;
 			}
 
-			strcpy( gpTileCache[ cnt ].zName, cFilename );
-			gpTileCache[ cnt ].sHits = 1;
-
-			// Get root name
-			GetRootName( gpTileCache[ cnt ].zRootName, cFilename );
-
-			gpTileCache[ cnt ].sStructRefID = FindCacheStructDataIndex( gpTileCache[ cnt ].zRootName );
-
-			// ATE: Add z-strip info
-			if ( gpTileCache[ cnt ].sStructRefID != -1 )
+			if ( !bAnyLoaded || gpTileCache[ cnt ].sHits < sMostHits )
 			{
-				AddZStripInfoToVObject( gpTileCache[ cnt ].pImagery->vo, gpTileCacheStructInfo[	gpTileCache[ cnt ].sStructRefID ].pStructureFileRef, TRUE, 0 );
+				sMostHits = gpTileCache[ cnt ].sHits;
+				ubLowestIndex = cnt;
+				bAnyLoaded = TRUE;
 			}
-
-			if ( gpTileCache[ cnt ].pImagery->pAuxData != NULL )
-			{
-				gpTileCache[ cnt ].ubNumFrames = gpTileCache[ cnt ].pImagery->	pAuxData->ubNumberOfFrames;
-			}
-			else
-			{
-				gpTileCache[ cnt ].ubNumFrames = 1;
-			}
-
-			// Has our cache size increased?
-			if ( cnt >= guiCurTileCacheSize )
-			{
-				guiCurTileCacheSize = cnt + 1;;
-			}
-
-			return( cnt );
 		}
+
+		if ( bAnyLoaded )
+		{
+			// Bump off lowest index
+			DeleteTileSurface( gpTileCache[ ubLowestIndex ].pImagery );
+
+			gpTileCache[ ubLowestIndex ].sHits = 0;
+			gpTileCache[ ubLowestIndex ].pImagery = NULL;
+			gpTileCache[ ubLowestIndex ].sStructRefID = -1;
+
+			// The freed slot is the insert target.
+			iInsertIndex = ubLowestIndex;
+		}
+	}
+
+	if ( iInsertIndex != (UINT32)-1 )
+	{
+		cnt = iInsertIndex;
+
+		// Insert here
+		gpTileCache[ cnt ].pImagery = LoadTileSurface( cFilename );
+
+		if ( gpTileCache[ cnt ].pImagery == NULL )
+		{
+			return( -1 );
+		}
+
+		strcpy( gpTileCache[ cnt ].zName, cFilename );
+		gpTileCache[ cnt ].sHits = 1;
+
+		// Get root name
+		GetRootName( gpTileCache[ cnt ].zRootName, cFilename );
+
+		gpTileCache[ cnt ].sStructRefID = FindCacheStructDataIndex( gpTileCache[ cnt ].zRootName );
+
+		// ATE: Add z-strip info
+		if ( gpTileCache[ cnt ].sStructRefID != -1 )
+		{
+			AddZStripInfoToVObject( gpTileCache[ cnt ].pImagery->vo, gpTileCacheStructInfo[ gpTileCache[ cnt ].sStructRefID ].pStructureFileRef, TRUE, 0 );
+		}
+
+		if ( gpTileCache[ cnt ].pImagery->pAuxData != NULL )
+		{
+			gpTileCache[ cnt ].ubNumFrames = gpTileCache[ cnt ].pImagery->pAuxData->ubNumberOfFrames;
+		}
+		else
+		{
+			gpTileCache[ cnt ].ubNumFrames = 1;
+		}
+
+		// Has our cache size increased?
+		if ( cnt >= guiCurTileCacheSize )
+		{
+			guiCurTileCacheSize = cnt + 1;
+		}
+
+		return( cnt );
 	}
 
 	// Can't find one!

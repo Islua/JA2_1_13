@@ -96,6 +96,11 @@ void SetScreenResolutionOption(INT32 iResolution);
 INT32 GetNextScreenResolutionPreset(INT32 iCurrent);
 STR16 GetScreenResolutionName(INT32 iRes);
 
+//--- Language selection (Language.ini / i18n runtime tables) ---
+// Defined in sgp/sgp.cpp. CycleLanguageOption advances i18n::g_lang, rebinds
+// every UI string table live, and persists the choice to Language.ini.
+void CycleLanguageOption();
+
 #define PIXEL_DEPTH			16
 
 #endif

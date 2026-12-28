@@ -24,7 +24,10 @@ void RemoveCurrentBoxText( INT32 hStringHandle, UINT8 column );
 
 void InitPopUpBoxList()
 {
-	memset( &PopUpBoxList, 0, sizeof( PopUpBoxPt ) );
+	// BUG FIX: clear the whole handle table, not just the first pointer —
+	// sizeof(PopUpBoxPt) is the size of ONE pointer, so stale non-NULL slots
+	// survived re-init and CreatePopUpBox later hit its "no free box" assert.
+	memset( PopUpBoxList, 0, sizeof( PopUpBoxList ) );
 	return;
 }
 

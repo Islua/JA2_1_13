@@ -109,24 +109,37 @@ bool vfs::PropertyContainer::extractSection(vfs::String::str_t const& readStr, v
 
 vfs::PropertyContainer::EOperation vfs::PropertyContainer::extractKeyValue(vfs::String::str_t const &readStr, vfs::size_t startPos, vfs::String::str_t& sKey, vfs::String::str_t& sValue)
 {
-	vfs::size_t iEqual = readStr.find_first_of(L"+=", startPos);
+	// Anchor on '=' only: the former find_first_of(L"+=") accepted a stray '+'
+	// anywhere in the line as the separator ("K+ v = x" parsed as key "K",
+	// value "v = x"), and a leading '=' / "+=" produced an empty-key property.
+	vfs::size_t iEqual = readStr.find_first_of(L"=", startPos);
 	if(iEqual == vfs::npos)
 	{
 		VFS_LOG_WARNING(_BS("WARNING : could not extract key-value pair : ") << readStr << _BS::wget);
 		return vfs::PropertyContainer::Error;
 	}
-	// extract key
-	sKey = vfs::trimString(readStr,0,iEqual-1);
-	// extract value
+	// A '+' just in front of the '=' (optionally separated by blanks, per
+	// "KEY += value" used in ini files) marks the list-append operator.
 	EOperation op = vfs::PropertyContainer::Set;
-	if( readStr.at(iEqual) == L'+' )
+	vfs::size_t iPlusPos = iEqual;
+	while( iPlusPos > startPos && (readStr.at(iPlusPos-1) == L' ' || readStr.at(iPlusPos-1) == L'\t') )
 	{
-		if( (iEqual+1) < readStr.size() && (readStr.at(iEqual+1) == L'=') )
-		{
-			iEqual += 1;
-			op = vfs::PropertyContainer::Add;
-		}
+		iPlusPos--;
 	}
+	if( iPlusPos > startPos && readStr.at(iPlusPos-1) == L'+' )
+	{
+		op = vfs::PropertyContainer::Add;
+		iPlusPos--; // exclude the '+' from the key
+	}
+	// extract key: everything up to the operator, blanks trimmed away
+	if( iPlusPos == startPos || vfs::trimString(readStr,startPos,iPlusPos-1).empty() )
+	{
+		// no key text in front of the operator -> garbage line, drop it
+		VFS_LOG_WARNING(_BS("WARNING : key-value pair without key : ") << readStr << _BS::wget);
+		return vfs::PropertyContainer::Error;
+	}
+	sKey = vfs::trimString(readStr,startPos,iPlusPos-1);
+	// extract value
 	sValue = vfs::trimString(readStr,iEqual+1,readStr.size());
 	return op;
 }
@@ -581,7 +594,10 @@ vfs::Int64 vfs::PropertyContainer::getIntProperty(vfs::String const& sSection, v
 
 vfs::UInt64 vfs::PropertyContainer::getUIntProperty(vfs::String const& sSection, vfs::String const& sKey, vfs::UInt64 iDefaultValue, vfs::UInt64 iMinValue, vfs::UInt64 iMaxValue)
 {
-	return std::min<vfs::UInt64>(iMaxValue, std::max<vfs::UInt64>(iMinValue, this->getIntProperty(sSection, sKey, iDefaultValue)));
+	// was getIntProperty() - copy-paste bug: unsigned values were clamped
+	// through the signed parse path, so large (> Int64 max) or plain unsigned
+	// values could take the wrong default
+	return std::min<vfs::UInt64>(iMaxValue, std::max<vfs::UInt64>(iMinValue, this->getUIntProperty(sSection, sKey, iDefaultValue)));
 }
 
 vfs::UInt64 vfs::PropertyContainer::getUIntProperty(vfs::String const& sSection, vfs::String const& sKey, vfs::UInt64 iDefaultValue)

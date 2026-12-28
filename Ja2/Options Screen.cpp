@@ -1,4 +1,4 @@
-	#include	"types.h"
+﻿	#include	"types.h"
 	#include	"Options Screen.h"
 	#include	"video.h"
 	#include	"Font Control.h"
@@ -21,6 +21,7 @@
 	#include	"GameSettings.h"
 	#include	"local.h"	// giWindowMode / SetWindowModeOption (window-mode button)
 	#include	"ApplyNow.h"	// runtime display settings (window mode / resolution)
+	#include	<language.hpp>	// i18n::languageNames / g_lang (language row display)
 	#include	"Game Init.h"
 	#include	"english.h"
 	#include	"Overhead.h"
@@ -1407,6 +1408,16 @@ STR16 GetOptionToggleDisplayText( UINT8 ubOption )
 		swprintf( szBuffer, L"%s: %s", zOptionsToggleText[ TOPTION_RESOLUTION ], GetScreenResolutionName( giScreenResolution ) );
 		return szBuffer;
 	}
+	if( ubOption == TOPTION_LANGUAGE )
+	{
+		static CHAR16 szBuffer[80];
+
+		// languageNames entries are narrow strings - widen with %S
+		// languageNames[] is ordered exactly like i18n::Lang, so the enum
+		// value doubles as the array index
+		swprintf( szBuffer, L"%s: %S", zOptionsToggleText[ TOPTION_LANGUAGE ], i18n::languageNames[ static_cast< size_t >( g_lang ) ].name );
+		return szBuffer;
+	}
 	return zOptionsToggleText[ ubOption ];
 }
 
@@ -1425,7 +1436,12 @@ void BtnOptionsTogglesCallback( GUI_BUTTON *btn, INT32 reason )
 	// - Resolution: a cycle control - every click moves to the next preset
 	//   (see GetNextScreenResolutionPreset). The box itself stays unchecked;
 	//   the row label shows the current preset instead.
-	if( Button_UserData_1 == TOPTION_WINDOW_MODE || Button_UserData_1 == TOPTION_RESOLUTION )
+	// - Language: like Resolution, a cycle control, but it applies IMMEDIATELY
+	//   (BindLanguageStrings swaps all UI string table pointers) and persists
+	//   via Language.ini. Screens built before the switch keep their old
+	//   strings until re-entered; the options rows re-render via the
+	//   in-place pager refresh.
+	if( Button_UserData_1 == TOPTION_WINDOW_MODE || Button_UserData_1 == TOPTION_RESOLUTION || Button_UserData_1 == TOPTION_LANGUAGE )
 	{
 		if( reason & MSYS_CALLBACK_REASON_LBUTTON_UP )
 		{
@@ -1433,6 +1449,12 @@ void BtnOptionsTogglesCallback( GUI_BUTTON *btn, INT32 reason )
 			{
 				SetWindowModeOption( giWindowMode == 0 ? 2 : 0 );
 				SetOptionsScreenToggleBoxes(); // pull the checkbox graphic in line with the new mode
+			}
+			else if( Button_UserData_1 == TOPTION_LANGUAGE )
+			{
+				CycleLanguageOption();
+				gfRedrawOptionsScreen = TRUE;
+				RefreshOptionsScreenInPlace();
 			}
 			else
 			{
@@ -1443,7 +1465,7 @@ void BtnOptionsTogglesCallback( GUI_BUTTON *btn, INT32 reason )
 			}
 		}
 
-		if( Button_UserData_1 == TOPTION_RESOLUTION && ButtonList[ guiOptionsToggles[ Button_UserData_0 ] ] )
+		if( ( Button_UserData_1 == TOPTION_RESOLUTION || Button_UserData_1 == TOPTION_LANGUAGE ) && ButtonList[ guiOptionsToggles[ Button_UserData_0 ] ] )
 		{
 			// keep the cycle row's box visually unchecked at all times
 			ButtonList[ guiOptionsToggles[ Button_UserData_0 ] ]->uiFlags &= ~BUTTON_CLICKED_ON;
@@ -1549,7 +1571,7 @@ void HandleOptionToggle( UINT8 Button_UserData_0, UINT8 Button_UserData_1, BOOLE
 	// !fOptions). Act from the CURRENT state instead; only the mouse-UP event
 	// acts (fDown covers drag/down events), so one click changes exactly once.
 	// Persistence is handled by the Set*Option functions.
-	if( Button_UserData_1 == TOPTION_WINDOW_MODE || Button_UserData_1 == TOPTION_RESOLUTION )
+	if( Button_UserData_1 == TOPTION_WINDOW_MODE || Button_UserData_1 == TOPTION_RESOLUTION || Button_UserData_1 == TOPTION_LANGUAGE )
 	{
 		if( !fDown )
 		{
@@ -1557,6 +1579,11 @@ void HandleOptionToggle( UINT8 Button_UserData_0, UINT8 Button_UserData_1, BOOLE
 			{
 				SetWindowModeOption( giWindowMode == 0 ? 2 : 0 );
 				SetOptionsScreenToggleBoxes();
+			}
+			else if( Button_UserData_1 == TOPTION_LANGUAGE )
+			{
+				CycleLanguageOption(); // live string swap; the row re-renders via the pager rebuild
+				RefreshOptionsScreenInPlace();
 			}
 			else
 			{

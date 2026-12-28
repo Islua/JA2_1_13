@@ -1,0 +1,8 @@
+ *** Mon Dec 28 03:46:27 2026 *** 
+[ 8IP9L-SJUK0-Z43H4-P9A1F-DT10I ]
+
+[0.359234] : ERROR : File     :  C:\Users\Michael\OneDrive\Projekte\JA2_1_13\JA2_1_13\sgp\sgp.cpp
+Line     :  472
+Location :  InitializeStandardGamingPlatform
+  Initializing Virtual File System failed
+

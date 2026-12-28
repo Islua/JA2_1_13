@@ -6,6 +6,7 @@
 	#include "vobject.h"
 	#include "vobject_blitters.h"
 	#include "shading.h"
+	#include "shade math.h"	// pure luminance/channel-scaling primitives
 
 BOOLEAN ShadesCalculateTables(SGPPaletteEntry *p8BPPPalette);
 BOOLEAN ShadesCalculatePalette(SGPPaletteEntry *pSrcPalette, SGPPaletteEntry *pDestPalette, UINT16 usRed, UINT16 usGreen, UINT16 usBlue, BOOLEAN fMono);
@@ -68,31 +69,32 @@ UINT32	uiCount;
 
 BOOLEAN ShadesCalculatePalette(SGPPaletteEntry *pSrcPalette, SGPPaletteEntry *pDestPalette, UINT16 usRed, UINT16 usGreen, UINT16 usBlue, BOOLEAN fMono)
 {
-UINT32 cnt, lumin;
-UINT32 rmod, gmod, bmod;
+UINT32 cnt;
 
 	Assert( pSrcPalette != NULL );
 	Assert( pDestPalette != NULL );
 
+	// Per-channel math lives in shade math.cpp (pure, unit-tested); this loop
+	// only dispatches mono vs per-channel scaling and stores the clamped bytes.
 	for ( cnt = 0; cnt < 256; cnt++ )
 	{
-		if(fMono)
+		if ( fMono )
 		{
-			lumin=(pSrcPalette[ cnt ].peRed*299/1000)+ (pSrcPalette[ cnt ].peGreen*587/1000)+(pSrcPalette[ cnt ].peBlue*114/1000);
-			rmod=usRed*lumin/255;
-			gmod=usGreen*lumin/255;
-			bmod=usBlue*lumin/255;
+			// Monochrome: BT.601 luma drives all three channels, so dark and
+			// light shades stay grayscale regardless of source hue.
+			UINT32 lumin = ShadeComputeLuminance( pSrcPalette[ cnt ].peRed, pSrcPalette[ cnt ].peGreen, pSrcPalette[ cnt ].peBlue );
+			pDestPalette[ cnt ].peRed   = ShadeScaleChannel( (UINT8)lumin, usRed );
+			pDestPalette[ cnt ].peGreen = ShadeScaleChannel( (UINT8)lumin, usGreen );
+			pDestPalette[ cnt ].peBlue  = ShadeScaleChannel( (UINT8)lumin, usBlue );
 		}
 		else
 		{
-			rmod = (usRed*pSrcPalette[ cnt ].peRed/255);
-			gmod = (usGreen*pSrcPalette[ cnt ].peGreen/255);
-			bmod = (usBlue*pSrcPalette[ cnt ].peBlue/255);
+			// Color mode: scale each channel independently (brighten factors
+			// >255 saturate at 255 via the clamp inside ShadeScaleChannel).
+			pDestPalette[ cnt ].peRed   = ShadeScaleChannel( pSrcPalette[ cnt ].peRed,   usRed );
+			pDestPalette[ cnt ].peGreen = ShadeScaleChannel( pSrcPalette[ cnt ].peGreen, usGreen );
+			pDestPalette[ cnt ].peBlue  = ShadeScaleChannel( pSrcPalette[ cnt ].peBlue,  usBlue );
 		}
-
-		pDestPalette[ cnt ].peRed = (UINT8)__min(rmod, 255);
-		pDestPalette[ cnt ].peGreen = (UINT8)__min(gmod, 255);
-		pDestPalette[ cnt ].peBlue = (UINT8)__min(bmod, 255);
 	}
 
 	return(TRUE);
