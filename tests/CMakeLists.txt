@@ -28,6 +28,7 @@ add_executable(ja2_core_tests
   PcxLoader.cpp
   PopupBoxLayout.cpp
   QuantizePalette.cpp
+  ResolutionPresets.cpp
   Rng.cpp
   ShadeMath.cpp
   SimpleRenderUtils.cpp

@@ -178,3 +178,17 @@ TEST_F(RenderZFixture, ShadowZLevelShiftsDownAndClampsAtZero)
 	// the __max clamp keeps them at 0 instead of wrapping or underflowing.
 	EXPECT_EQ(ShadowZLevel(-50, -50, sWorldY), 0);
 }
+
+// ---------------------------------------------------------------------------
+// 4K-range pin: the farthest cells of a 160x160 map must keep the base
+// cell->world-Y conversion inside INT16 at full-map render extents (4K plan,
+// P2 audit — the fixture's small values deliberately do NOT cover this).
+// ---------------------------------------------------------------------------
+TEST_F(RenderZFixture, WorldYAtMaxMapCellStaysInsideINT16)
+{
+	// Far corner (159,159) vs fixture centre (5,7):
+	// (159*10 - 5) + (159*10 - 7) + gsCY - gsTLY = 1585 + 1583 + 50 = 3218.
+	EXPECT_EQ(GetMapXYWorldY(159, 159), 3218);
+	// Origin corner: (-5) + (-7) + 50 = 38 (matches the small-case identity).
+	EXPECT_EQ(GetMapXYWorldY(0, 0), 38);
+}

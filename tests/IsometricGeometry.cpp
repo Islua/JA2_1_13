@@ -743,3 +743,129 @@ TEST_F(IsometricVisibilityFixture, OutsideViewportIsNeverVisible)
 	m_MapData[240].sHeight = 5; // height matches the centre
 	EXPECT_FALSE(GridNoOnVisibleWorldTile(240));
 }
+
+// ---------------------------------------------------------------------------
+// 4K-range pins (4K plan, P2/P5 safety net). The viewport globals are INT16
+// and the tile projection multiplies by 2, so full-map (160 cells = 1600
+// world px) screen coordinates reach ±3200 — inside INT16, but only just.
+// These tests pin that headroom BEFORE any zoom scaling (stopper S3) lands,
+// so a zoom/4K refactor that overflows the intermediates fails here first.
+// ---------------------------------------------------------------------------
+namespace
+{
+	// 3840x2160 viewport with a symmetric top-left corner.
+	void Set4KViewport(INT16 renderCenterX, INT16 renderCenterY)
+	{
+		SetScreenGlobal(0, 0);       // gsVIEWPORT_START_X
+		SetScreenGlobal(1, 3840);    // gsVIEWPORT_END_X
+		SetScreenGlobal(2, 0);       // gsVIEWPORT_START_Y
+		SetScreenGlobal(3, 2160);    // gsVIEWPORT_END_Y
+		SetScreenGlobal(4, renderCenterX); // gsRenderCenterX
+		SetScreenGlobal(5, renderCenterY); // gsRenderCenterY
+		SetScreenGlobal(8, 0);       // gsTLX
+		SetScreenGlobal(9, 0);       // gsTLY
+		SetScreenGlobal(10, 3840);   // gsTRX
+		SetScreenGlobal(11, 2160);   // gsBLY
+		SetScreenGlobal(12, 1920);   // gsCX
+		SetScreenGlobal(13, 1080);   // gsCY
+	}
+}
+
+TEST_F(IsometricScreenFixture, Viewport4KCenterMapsToRenderCenter)
+{
+	Set4KViewport(777, 333);
+
+	INT16 sWorldX = 0, sWorldY = 0;
+	// Offsets (1920 - 3840/2, 1080 - 2160/2) = (0, 0) -> cell (0, 0).
+	GetScreenXYWorldCoords(1920, 1080, &sWorldX, &sWorldY);
+	EXPECT_EQ(sWorldX, 777);
+	EXPECT_EQ(sWorldY, 333);
+}
+
+TEST_F(IsometricScreenFixture, MouseWorldCoordsAt4KViewportCenterAndCorner)
+{
+	// 160x160 map -> 1600x1600 world-pixel bounds.
+	guiWorldCols = 160;
+	guiWorldRows = 160;
+	Set4KViewport(800, 800);
+	gViewportRegion.uiFlags = MSYS_MOUSE_IN_AREA;
+
+	// Centre: offsets (0, +10) -> cell (5, 5) -> world (805, 805), inside.
+	gViewportRegion.MouseXPos = 1920;
+	gViewportRegion.MouseYPos = 1080;
+	INT16 sX = 0, sY = 0;
+	ASSERT_TRUE(GetMouseWorldCoords(&sX, &sY));
+	EXPECT_EQ(sX, 805);
+	EXPECT_EQ(sY, 805);
+
+	// Far corner: offsets (1920, 1090) -> cell (1025, 65) -> world
+	// (1825, 865); X exceeds the 1600px world -> refused.
+	gViewportRegion.MouseXPos = 3840;
+	gViewportRegion.MouseYPos = 2160;
+	EXPECT_FALSE(GetMouseWorldCoords(&sX, &sY));
+}
+
+TEST_F(IsometricScreenFixture, FullMapProjectionRoundTripsInsideINT16)
+{
+	// World-pixel extremes of a 160-cell map project to screen ±3200 via the
+	// 2x-isometric formula; the +2 bias round-trips exactly at these
+	// magnitudes (integer trunc of x.5 toward zero for non-negative x).
+	const struct { INT16 x; INT16 y; } cCorners[] =
+	{
+		{ 1600, 0 }, { 0, 1600 }, { 1600, 1600 }, { 800, 800 }, { 1, 1 },
+	};
+	for (const auto& c : cCorners)
+	{
+		INT16 sScreenX = 0, sScreenY = 0;
+		FromCellToScreenCoordinates(c.x, c.y, &sScreenX, &sScreenY);
+		INT16 rtX = 0, rtY = 0;
+		FromScreenToCellCoordinates(sScreenX, sScreenY, &rtX, &rtY);
+		EXPECT_EQ(rtX, c.x) << "corner " << c.x << "," << c.y;
+		EXPECT_EQ(rtY, c.y) << "corner " << c.x << "," << c.y;
+	}
+
+	// Mid-range sweep: (4x+2)/4 truncs to x for every non-negative x, so the
+	// round trip must be exact across the whole range.
+	for (INT16 x = 0; x <= 400; x += 10)
+	{
+		for (INT16 y = 0; y <= 400; y += 10)
+		{
+			INT16 sScreenX = 0, sScreenY = 0;
+			FromCellToScreenCoordinates(x, y, &sScreenX, &sScreenY);
+			INT16 rtX = 0, rtY = 0;
+			FromScreenToCellCoordinates(sScreenX, sScreenY, &rtX, &rtY);
+			ASSERT_EQ(rtX, x) << "x=" << x;
+			ASSERT_EQ(rtY, y) << "y=" << y;
+		}
+	}
+}
+
+TEST_F(IsometricScreenFixture, CenterCellProjectsTo4KScreenCenter)
+{
+	Set4KViewport(800, 800);
+	gCenterWorldX = 800;
+	gCenterWorldY = 800;
+	guiWorldCols = 160;
+	guiWorldRows = 160;
+
+	// Cell (80,80) = world pixel (800,800) = world centre: zero distance ->
+	// lands exactly on (gsCX - gsTLX, gsCY - gsTLY).
+	INT16 sx = 0, sy = 0;
+	GetWorldXYAbsoluteScreenXY(80, 80, &sx, &sy);
+	EXPECT_EQ(sx, 1920);
+	EXPECT_EQ(sy, 1080);
+}
+
+TEST_F(IsometricScreenFixture, ScreenCoordsToGridNoAt4KCenter)
+{
+	Set4KViewport(800, 800);
+	gCenterWorldX = 800;
+	gCenterWorldY = 800;
+	guiWorldCols = 160;
+	guiWorldRows = 160;
+
+	// Viewport centre -> cell (80,80) -> row 80, col 80 of the 160-wide map.
+	INT32 sMapPos = 0;
+	GetScreenXYGridNo(1920, 1080, &sMapPos);
+	EXPECT_EQ(sMapPos, 80 * 160 + 80);
+}

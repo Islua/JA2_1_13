@@ -521,3 +521,124 @@ TEST_F(PopupBoxTest, DisplayOnePopupBoxOnHiddenBoxIsNoOp)
     EXPECT_EQ(after.iRight, 200);
     EXPECT_EQ(after.iBottom, 400);
 }
+
+// --- 4K screen geometry (4K plan, P3 prep) ---------------------------------
+//SCREEN_WIDTH/HEIGHT are read at resize/draw time, so these tests swap the
+//globals to a 3840x2160 virtual screen and restore them afterwards. They pin
+//which clamp paths already follow the screen size and which ignore it (the
+//absolute 480px height cap is the P3 replacement target).
+
+class PopupBox4KTest : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        InitPopUpBoxList();
+        savedWidth = SCREEN_WIDTH;
+        savedHeight = SCREEN_HEIGHT;
+        SCREEN_WIDTH = 3840;
+        SCREEN_HEIGHT = 2160;
+    }
+
+    void TearDown() override
+    {
+        SCREEN_WIDTH = savedWidth;
+        SCREEN_HEIGHT = savedHeight;
+    }
+
+private:
+    UINT16 savedWidth = 1024;
+    UINT16 savedHeight = 768;
+};
+
+TEST_F(PopupBox4KTest, RightEdgeClampFollows4KScreen)
+{
+    // Box 60px past the 3840px right edge: DrawBox shifts it back onto the
+    // screen instead of the old 1024px boundary.
+    INT32 box = -1;
+    SGPRect dims = {0, 0, 100, 50};
+    SGPPoint pos = {3800, 10};
+    ASSERT_TRUE(CreatePopUpBox(&box, dims, pos, 0));
+    ShowBox(box);
+
+    DisplayOnePopupBox(box, 0);
+
+    SGPPoint after = {0, 0};
+    GetBoxPosition(box, &after);
+    EXPECT_EQ(after.iX, 3740);
+}
+
+TEST_F(PopupBox4KTest, BottomEdgeClampFollows4KScreen)
+{
+    INT32 box = -1;
+    SGPRect dims = {0, 0, 50, 50}; // bottom edge 2170 > 2160
+    SGPPoint pos = {100, 2120};
+    ASSERT_TRUE(CreatePopUpBox(&box, dims, pos, 0));
+    ShowBox(box);
+
+    DisplayOnePopupBox(box, 0);
+
+    SGPPoint after = {0, 0};
+    GetBoxPosition(box, &after);
+    EXPECT_EQ(after.iY, 2110);
+}
+
+TEST_F(PopupBox4KTest, ResizeWidthClampFollows4KScreen)
+{
+    INT32 box = -1;
+    SGPRect dims = {0, 0, 0, 0};
+    SGPPoint pos = {3800, 0}; // only 40px of the 4K screen to the right
+    ASSERT_TRUE(CreatePopUpBox(&box, dims, pos, 0));
+
+    SetCurrentBox(box);
+    UINT32 hStr = 0;
+    AddMonoString(&hStr, const_cast<STR16>(L"wide enough to overflow"), 0);
+
+    ResizeBoxToText(box);
+    SGPRect after = {0, 0, 0, 0};
+    GetBoxSize(box, &after);
+    EXPECT_EQ(after.iRight, 40);
+}
+
+TEST_F(PopupBox4KTest, HeightCapIgnoresScreenHeight)
+{
+    // Pins the current quirk: the resize height cap is an absolute 480px and
+    // does NOT scale with SCREEN_HEIGHT (2160 here). Plan P3 replaces the cap
+    // with scaled screen bounds — this test must change with it deliberately.
+    INT32 box = -1;
+    SGPRect dims = {0, 0, 0, 0};
+    SGPPoint pos = {0, 0};
+    ASSERT_TRUE(CreatePopUpBox(&box, dims, pos, 0));
+
+    SetCurrentBox(box);
+    UINT32 hStr = 0;
+    for (int i = 0; i < 30; ++i)
+    {
+        AddMonoString(&hStr, const_cast<STR16>(L"x"), 0); // 30 * 20 = 600px
+    }
+
+    ResizeBoxToText(box);
+    SGPRect after = {0, 0, 0, 0};
+    GetBoxSize(box, &after);
+    EXPECT_EQ(after.iBottom, 480); // capped despite 2160px of screen
+}
+
+TEST_F(PopupBox4KTest, LetterboxRightAnchoredBoxDrawsUnmoved)
+{
+    // A tactical popup right-anchored on the 1024-class letterbox canvas at
+    // 4K (xResOffset 1408 + xResSize 1024) sits well inside the window:
+    // DrawBox must leave its position untouched.
+    const INT16 canvasRight = 1408 + 1024;
+    INT32 box = -1;
+    SGPRect dims = {0, 0, 400, 300};
+    SGPPoint pos = {static_cast<INT16>(canvasRight - 400), 100};
+    ASSERT_TRUE(CreatePopUpBox(&box, dims, pos, 0));
+    ShowBox(box);
+
+    DisplayOnePopupBox(box, 0);
+
+    SGPPoint after = {0, 0};
+    GetBoxPosition(box, &after);
+    EXPECT_EQ(after.iX, canvasRight - 400);
+    EXPECT_EQ(after.iY, 100);
+}

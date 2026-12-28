@@ -10,6 +10,7 @@
 #include "vobject.h"
 #include "Font.h"
 #include "local.h"
+#include "ScreenPresets.h"
 #include "FileMan.h"
 #include "input.h"
 #include "random.h"
@@ -1350,47 +1351,24 @@ void CycleLanguageOption()
 
 /**
  * GetScreenResolutionSize - pixel dimensions for a SCREEN_RESOLUTION value.
- * Mirrors the GetScreenResolutionName mapping and the ApplyScreenResolution
- * default (unset resolves to 800x600); Custom/unknown values report no size.
+ * Thin wrapper over the shared pure table in ScreenPresets.h (also used by
+ * the headless tests); unset resolves to 800x600, Custom/unknown report no
+ * fixed size.
  *
  * Inputs:  iRes - SCREEN_RESOLUTION enum value (-1 = unset)
  * Outputs: TRUE and oW/oH filled for known presets; FALSE otherwise.
  */
 static BOOLEAN GetScreenResolutionSize( INT32 iRes, INT32& oW, INT32& oH )
 {
-	if( iRes == -1 )
+	int iW = 0;
+	int iH = 0;
+	if( !sgp::GetPresetResolution( iRes, iW, iH ) )
 	{
-		oW = 800;
-		oH = 600;
-		return TRUE;
+		return FALSE;
 	}
 
-	switch( iRes )
-	{
-	case 0:  oW = 640;  oH = 480;  break;
-	case 1:  oW = 720;  oH = 400;  break;
-	case 2:  oW = 800;  oH = 600;  break;
-	case 3:  oW = 1024; oH = 600;  break;
-	case 4:  oW = 1280; oH = 720;  break;
-	case 5:  oW = 1024; oH = 768;  break;
-	case 6:  oW = 1280; oH = 768;  break;
-	case 9:  oW = 1280; oH = 800;  break;
-	case 11: oW = 1600; oH = 900;  break;
-	case 12: oW = 1280; oH = 960;  break;
-	case 15: oW = 1280; oH = 1024; break;
-	case 17: oW = 1600; oH = 1024; break;
-	case 20: oW = 1920; oH = 1080; break;
-	case 21: oW = 1600; oH = 1200; break;
-	case 22: oW = 1920; oH = 1200; break;
-	case 23: oW = 2560; oH = 1440; break;
-	case 24: oW = 2560; oH = 1600; break;
-	case 25: oW = 3840; oH = 2160; break;
-	case 27: oW = 3440; oH = 1440; break;
-	case 28: oW = 3840; oH = 2400; break;
-	case 29: oW = 4096; oH = 2160; break;
-	case 30: oW = 5120; oH = 2880; break;
-	default: return FALSE;	// 26 = Custom and unknown values: no fixed size
-	}
+	oW = iW;
+	oH = iH;
 	return TRUE;
 }
 
@@ -1435,27 +1413,8 @@ void SetScreenResolutionOption( INT32 iResolution )
  */
 INT32 GetNextScreenResolutionPreset( INT32 iCurrent )
 {
-	static const INT32 s_Presets[] =
-	{
-		2,	// _800x600
-		5,	// _1024x768
-		4,	// _1280x720
-		11,	// _1600x900
-		20,	// _1920x1080
-		23,	// _2560x1440
-		27,	// _3440x1440 (ultrawide)
-		25,	// _3840x2160 (UHD 4K)
-	};
-	const size_t cCount = sizeof(s_Presets) / sizeof(s_Presets[0]);
-
-	for( size_t i = 0; i < cCount; ++i )
-	{
-		if( s_Presets[i] == iCurrent )
-		{
-			return s_Presets[(i + 1) % cCount];
-		}
-	}
-	return s_Presets[0]; // unset / non-preset value: start at 800x600
+	// Cycle table lives in the shared pure helper so tests pin the order.
+	return sgp::GetNextPresetInCycle( iCurrent );
 }
 
 /**
@@ -1468,46 +1427,25 @@ INT32 GetNextScreenResolutionPreset( INT32 iCurrent )
  */
 STR16 GetScreenResolutionName( INT32 iRes )
 {
-	static CHAR16 szName[24];
-
-	switch( iRes )
+	// Shared table in ScreenPresets.h (keeps name and size mapping in sync).
+	if( const wchar_t* szFixed = sgp::GetPresetDisplayName( iRes ) )
 	{
-	case -1:	return L"Default";
-	case 0:		return L"640x480";
-	case 1:		return L"720x400";
-	case 2:		return L"800x600";
-	case 3:		return L"1024x600";
-	case 4:		return L"1280x720";
-	case 5:		return L"1024x768";
-	case 6:		return L"1280x768";
-	case 9:		return L"1280x800";
-	case 11:	return L"1600x900";
-	case 12:	return L"1280x960";
-	case 15:	return L"1280x1024";
-	case 17:	return L"1600x1024";
-	case 20:	return L"1920x1080";
-	case 21:	return L"1600x1200";
-	case 22:	return L"1920x1200";
-	case 23:	return L"2560x1440";
-	case 24:	return L"2560x1600";
-	case 25:	return L"3840x2160";
-	case 26:	return L"Custom";
-	case 27:	return L"3440x1440";
-	case 28:	return L"3840x2400";
-	case 29:	return L"4096x2160";
-	case 30:	return L"5120x2880";
-	default:
-		swprintf( szName, L"#%d", iRes );
-		return szName;
+		return const_cast<STR16>( szFixed );	// STR16 is a legacy non-const alias
 	}
+
+	static CHAR16 szName[24];
+	swprintf( szName, L"#%d", iRes );
+	return szName;
 }
 
 /**
  * ApplyScreenResolution - maps the configured resolution to pixel dimensions,
  * applies the windowed/maximize shrink, and writes the resolution-dependent
  * globals (SCREEN_WIDTH/HEIGHT, letterbox offsets, xRes/yResSize). Extracted
- * verbatim from GetRuntimeSettings so a future runtime display reinit (Options
- * screen) reuses the exact same mapping instead of duplicating the switch.
+ * from GetRuntimeSettings so a future runtime display reinit (Options screen)
+ * reuses the exact same mapping. Preset sizes, custom-resolution fallback,
+ * windowed shrink and letterbox offsets all delegate to the shared pure
+ * helpers in ScreenPresets.h (single source of truth + headless tests).
  *
  * Inputs:  oProps       - initialised "Ja2 Settings" property container
  *          iWindowedMode - windowed-mode flag; windowed+maximize shrinks the
@@ -1520,156 +1458,33 @@ static void ApplyScreenResolution( vfs::PropertyContainer& oProps, INT32 iWindow
 	int	iResX;
 	int iResY;
 
-	switch (iResolution)
+	// Single source of truth: the shared preset table (ScreenPresets.h). The
+	// old in-place switch duplicated that table and drifted - missing cases
+	// silently fell through to the 800x600 default.
+	bool bPresetFound = sgp::GetPresetResolution( iResolution, iResX, iResY );
+	if( !bPresetFound )
 	{
-		case _640x480:
-			iResX = 640;
-			iResY = 480;
-			break;
-		case _960x540:
-			iResX = 960;
-			iResY = 540;
-			break;
-		case _800x600:
-			iResX = 800;
-			iResY = 600;
-			break;
-		case _1024x600:
-			iResX = 1024;
-			iResY = 600;
-			break;
-		case _1280x720:
-			iResX = 1280;
-			iResY = 720;
-			break;
-		case _1024x768:
-			iResX = 1024;
-			iResY = 768;
-			break;
-		case _1280x768:
-			iResX = 1280;
-			iResY = 768;
-			break;
-		case _1360x768:
-			iResX = 1360;
-			iResY = 768;
-			break;
-		case _1366x768:
-			iResX = 1366;
-			iResY = 768;
-			break;
-		case _1280x800:
-			iResX = 1280;
-			iResY = 800;
-			break;
-		case _1440x900:
-			iResX = 1440;
-			iResY = 900;
-			break;
-		case _1600x900:
-			iResX = 1600;
-			iResY = 900;
-			break;
-		case _1280x960:
-			iResX = 1280;
-			iResY = 960;
-			break;
-		case _1440x960:
-			iResX = 1440;
-			iResY = 960;
-			break;
-		case _1770x1000:
-			iResX = 1770;
-			iResY = 1000;
-			break;
-		case _1280x1024:
-			iResX = 1280;
-			iResY = 1024;
-			break;
-		case _1360x1024:
-			iResX = 1360;
-			iResY = 1024;
-			break;
-		case _1600x1024:
-			iResX = 1600;
-			iResY = 1024;
-			break;
-		case _1440x1050:
-			iResX = 1440;
-			iResY = 1050;
-			break;
-		case _1680x1050:
-			iResX = 1680;
-			iResY = 1050;
-			break;
-		case _1920x1080:
-			iResX = 1920;
-			iResY = 1080;
-			break;
-		case _1600x1200:
-			iResX = 1600;
-			iResY = 1200;
-			break;
-		case _1920x1200:
-			iResX = 1920;
-			iResY = 1200;
-			break;
-		case _2560x1440:
-			iResX = 2560;
-			iResY = 1440;
-			break;
-		case _2560x1600:
-			iResX = 2560;
-			iResY = 1600;
-			break;
-		case _3840x2160:
-			iResX = 3840;
-			iResY = 2160;
-			break;
-		case _3440x1440:
-			iResX = 3440;
-			iResY = 1440;
-			break;
-		case _3840x2400:
-			iResX = 3840;
-			iResY = 2400;
-			break;
-		case _4096x2160:
-			iResX = 4096;
-			iResY = 2160;
-			break;
-		case _5120x2880:
-			iResX = 5120;
-			iResY = 2880;
-			break;
-		case _CustomRes:
-			iResX = max( (int)oProps.getIntProperty(L"Ja2 Settings", L"CUSTOM_SCREEN_RESOLUTION_X", -1), 640 );
-			iResY = max( (int)oProps.getIntProperty(L"Ja2 Settings", L"CUSTOM_SCREEN_RESOLUTION_Y", -1), 480 );
-
-			if (iResX < 800 || iResY < 600)
-				iResolution = _640x480;
-			else if (iResX < 1024 || iResY < 768)
-				iResolution = _800x600;
-			else
-				iResolution = _1024x768;
-
-			break;
-		default:	// 800x600
+		if( iResolution == _CustomRes )
+		{
+			// Custom: clamp raw ini sizes to the 640x480 floor and reclassify
+			// the effective preset so the letterbox math below stays valid.
+			iResolution = sgp::ClassifyCustomResolution(
+				(int)oProps.getIntProperty(L"Ja2 Settings", L"CUSTOM_SCREEN_RESOLUTION_X", -1),
+				(int)oProps.getIntProperty(L"Ja2 Settings", L"CUSTOM_SCREEN_RESOLUTION_Y", -1),
+				iResX, iResY );
+		}
+		else
+		{
 			iResolution = _800x600;
 			iResX = 800;
 			iResY = 600;
-			break;
+		}
 	}
 
 	if (iWindowedMode == 1 && iMaximize == 1)
 	{
-		if ((iResX - 16) >= 1024)
-			iResX = iResX - 16;
-
-		if ((iResY - 70) >= 768)
-			iResY = iResY - 70;
+		sgp::ApplyWindowedMaximizeShrink( iResX, iResY );
 	}
-
 
 	SCREEN_WIDTH = iResX;
 	SCREEN_HEIGHT = iResY;
@@ -1677,24 +1492,17 @@ static void ApplyScreenResolution( vfs::PropertyContainer& oProps, INT32 iWindow
 	iScreenWidthOffset = (SCREEN_WIDTH - 640) / 2;
 	iScreenHeightOffset = (SCREEN_HEIGHT - 480) / 2;
 
-	if (iResolution >= _640x480 && iResolution < _800x600)
-	{
-		xResOffset = ((SCREEN_WIDTH - 640) / 2);
-		yResOffset = ((SCREEN_HEIGHT - 480) / 2);	
-	}
-	else if (iResolution < _1024x768)
-	{
-		xResOffset = ((SCREEN_WIDTH - 800) / 2);
-		yResOffset = ((SCREEN_HEIGHT - 600) / 2);
-	}
-	else
-	{
-		xResOffset = ((SCREEN_WIDTH - 1024) / 2);
-		yResOffset = ((SCREEN_HEIGHT - 768) / 2);
-	}
+	// Shared letterbox math (ScreenPresets.h): design canvas centered in the
+	// window; class follows the enum-ordering rule (640/800/1024 class).
+	// Compute via signed temporaries - the UINT16 globals would wrap negatives.
+	INT32 iXOffset = 0;
+	INT32 iYOffset = 0;
+	sgp::GetLetterboxOffsets( iResolution, iResX, iResY, iXOffset, iYOffset );
+	xResOffset = static_cast<UINT16>( iXOffset );
+	yResOffset = static_cast<UINT16>( iYOffset );
 
-	xResSize = (SCREEN_WIDTH - 2 * xResOffset);		// one of the following: 1024 or 800 or 640
-	yResSize = (SCREEN_HEIGHT - 2 * yResOffset);	// one of the follownig: 768 or 600 or 480
+	xResSize = (iResX - 2 * iXOffset);		// one of the following: 1024 or 800 or 640
+	yResSize = (iResY - 2 * iYOffset);		// one of the follownig: 768 or 600 or 480
 }
 
 void GetRuntimeSettings( )
