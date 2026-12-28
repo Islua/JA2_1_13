@@ -1527,6 +1527,8 @@ BOOLEAN AttemptToMergeSeparatedGroups( GROUP *pGroup, BOOLEAN fDecrementTraversa
 	#endif
 	return FALSE;
 #if 0
+	// Disabled group-merge logic (traversal-merge chance calc); kept for
+	// reference — pending domain review before removal or rework.
 	//First, make sure that we have a player group that isn't empty
 	if( pGroup->usGroupTeam != OUR_TEAM || !pGroup->ubGroupSize )
 		return FALSE;

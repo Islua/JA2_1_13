@@ -12058,6 +12058,8 @@ void TeamListContractRegionBtnCallBack(MOUSE_REGION *pRegion, INT32 iReason )
 	iValue = MSYS_GetRegionUserData( pRegion, 0 );
 
 #if 0
+	// Legacy next/prev merc selection check; superseded selection logic
+	// (see marke note above). Kept for reference pending domain review.
 	if( gCharactersList[ iValue ].fValid == TRUE && ValidSelectableCharForNextOrPrev(iValue + FIRSTmercTOdisplay))
 	{
 		if (iReason & MSYS_CALLBACK_REASON_LBUTTON_UP)

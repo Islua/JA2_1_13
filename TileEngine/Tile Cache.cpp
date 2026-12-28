@@ -114,6 +114,43 @@ void DeleteTileCache( )
 	guiCurTileCacheSize = 0;
 }
 
+/**
+ * ResetTileCache — Drop every cached tile surface but keep the cache array
+ * allocation. Intended for a video/display reinit path (e.g. resolution or
+ * window-mode change at runtime): cached tiles were rendered for the old
+ * display state, so they must go, but the allocation stays usable — tiles are
+ * then lazily reloaded by the next GetCachedTile() miss.
+ *
+ * Inputs:  none (operates on the gpTileCache / guiCurTileCacheSize globals)
+ * Outputs: none. Safe to call when the cache was never initialized
+ *          (gpTileCache == NULL) or when already empty. Leaves all slots
+ *          blank: pImagery == NULL, sStructRefID == -1, sHits == 0.
+ */
+void ResetTileCache( )
+{
+	UINT32 cnt;
+
+	if ( gpTileCache == NULL )
+	{
+		return;
+	}
+
+	for ( cnt = 0; cnt < guiMaxTileCacheSize; cnt++ )
+	{
+		if ( gpTileCache[ cnt ].pImagery != NULL )
+		{
+			DeleteTileSurface( gpTileCache[ cnt ].pImagery );
+			gpTileCache[ cnt ].pImagery = NULL;
+		}
+		gpTileCache[ cnt ].sStructRefID = -1;
+		gpTileCache[ cnt ].sHits = 0;
+	}
+
+	// All slots are empty, so the used-count must read 0 or GetCachedTile()
+	// would scan stale entries.
+	guiCurTileCacheSize = 0;
+}
+
 INT16 FindCacheStructDataIndex( STR8 cFilename )
 {
 	UINT32 cnt;

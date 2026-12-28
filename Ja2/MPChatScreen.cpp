@@ -479,17 +479,6 @@ INT32 DoChatBox( bool bIncludeChatLog, const STR16 zString, UINT32 uiExitScreen,
 
 	// END CREATE BUTTONS
 
-#if 0
-	gChatBox.fWasPaused = GamePaused();
-	if (!gChatBox.fWasPaused)
-	{
-		InterruptTime();
-		PauseGame();
-		LockPauseState( 1 );
-		// Pause timers as well....
-		PauseTime( TRUE );
-	}
-#endif
 
 	// Save mouse restriction region...
 	GetRestrictedClipCursor( &gOldCursorLimitRectangle );
@@ -543,16 +532,6 @@ UINT32	ExitChatBox( INT8 ubExitCode )
 		DeleteChatLogSliderBar();
 	}
 
-#if 0
-	if (!gChatBox.fWasPaused)
-	{
-		// Unpause game....
-		UnLockPauseState();
-		UnPauseGame();
-		// UnPause timers as well....
-		PauseTime( FALSE );
-	}
-#endif
 
 	// Restore mouse restriction region...
 	RestrictMouseCursor( &gOldCursorLimitRectangle );

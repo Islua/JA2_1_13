@@ -19,6 +19,7 @@
 	#include	"WorldDat.h"
 	#include	"worlddef.h"
 	#include	"GameSettings.h"
+	#include	"local.h"	// giWindowMode / SetWindowModeOption (window-mode button)
 	#include	"Game Init.h"
 	#include	"english.h"
 	#include	"Overhead.h"
@@ -133,6 +134,7 @@ INT32		giOptPrevBtnImage;
 void BtnDoneCallback(GUI_BUTTON *btn,INT32 reason);
 extern UINT32	guiDoneButton; // symbol already declared globally in AimArchives.cpp (jonathanl)
 INT32		giDoneBtnImage;
+
 
 
 //checkbox to toggle tracking mode on or off
@@ -800,8 +802,7 @@ void ExitOptionsScreen()
 	RemoveButton( guiQuitButton );
 	RemoveButton( gui113FeaturesButton );
 	RemoveButton( guiOptNextButton );// ary-05/05/2009 : more option screen toggles
-	RemoveButton( guiOptPrevButton );
-	RemoveButton( guiDoneButton );
+	RemoveButton( guiOptPrevButton );	RemoveButton( guiDoneButton );
 
 	UnloadButtonImage( giOptionsButtonImages );
 	UnloadButtonImage( giGotoLoadBtnImage );
@@ -1307,6 +1308,23 @@ void BtnOptionsTogglesCallback( GUI_BUTTON *btn, INT32 reason )
 	UINT8	Button_UserData_0 = (UINT8)MSYS_GetBtnUserData( btn, 0 );// the toggle box
 	UINT8	Button_UserData_1 = (UINT8)MSYS_GetBtnUserData( btn, 1 );// the option
 
+	// The window mode row is a plain checkbox with a fixed label: checked means
+	// windowed presentation (bordered window, mode 2), unchecked means
+	// fullscreen (mode 0). The target mode is derived from the CURRENT mode
+	// (not the framework-flipped button flag) so both the checkbox and the
+	// label-text click path toggle in sync. SetWindowModeOption persists
+	// WINDOW_MODE to Ja2.ini and syncs ddraw.ini; the visible change happens
+	// on the next launch.
+	if( Button_UserData_1 == TOPTION_WINDOW_MODE )
+	{
+		if( reason & MSYS_CALLBACK_REASON_LBUTTON_UP )
+		{
+			SetWindowModeOption( giWindowMode == 0 ? 2 : 0 );
+			SetOptionsScreenToggleBoxes(); // pull the checkbox graphic in line with the new mode
+		}
+		return;
+	}
+
 	if( reason & MSYS_CALLBACK_REASON_LBUTTON_UP )
 	{
 		if( btn->uiFlags & BUTTON_CLICKED_ON )
@@ -1399,6 +1417,22 @@ void HandleOptionToggle( UINT8 Button_UserData_0, UINT8 Button_UserData_1, BOOLE
 	//Button_UserData_1 = which option the toggle box represents
 
 	static UINT32	uiOptionToggleSound = NO_SAMPLE;
+
+	// Window mode has no BOOLEAN in fOptions, so the fState derived from it is
+	// meaningless on the label-text click path (it uses !fOptions). Toggle from
+	// the CURRENT mode instead and let SetOptionsScreenToggleBoxes sync the
+	// checkbox graphic; mode persistence is handled by SetWindowModeOption.
+	// Only the mouse-UP event toggles (fDown covers the drag/down events), so
+	// one click changes the mode exactly once.
+	if( Button_UserData_1 == TOPTION_WINDOW_MODE )
+	{
+		if( !fDown )
+		{
+			SetWindowModeOption( giWindowMode == 0 ? 2 : 0 );
+			SetOptionsScreenToggleBoxes();
+		}
+		return;
+	}
 
 	if( fState )
 	{
@@ -1628,6 +1662,9 @@ void SetOptionsScreenToggleBoxes()
 		if ( toggle_box_content_rules[ toggle_box_array[ counter ] ] == 2)
 			{ continue; }//there are no options to set for this toggle_box
 
+		if ( toggle_box_array[ counter ] == TOPTION_WINDOW_MODE )
+			{ continue; }//handled below: window mode has no fOptions boolean
+
 		if (gGameSettings.fOptions[toggle_box_array[counter]])
 		{
 			if (ButtonList[guiOptionsToggles[counter]])
@@ -1641,6 +1678,25 @@ void SetOptionsScreenToggleBoxes()
 			{
 				ButtonList[ guiOptionsToggles[ counter ] ]->uiFlags &= (~BUTTON_CLICKED_ON );
 			}
+		}
+	}
+
+	// Window mode has no BOOLEAN in fOptions: derive its checked state from
+	// giWindowMode (anything other than fullscreen counts as windowed).
+	for( counter = 0; counter < MAX_NUMBER_OF_OPTION_TOGGLES; counter++)
+	{
+		if( toggle_box_array[ counter ] != TOPTION_WINDOW_MODE )
+			{ continue; }
+		if( !ButtonList[ guiOptionsToggles[ counter ] ] )
+			{ continue; }
+
+		if( giWindowMode != 0 )
+		{
+			ButtonList[ guiOptionsToggles[ counter ] ]->uiFlags |= BUTTON_CLICKED_ON;
+		}
+		else
+		{
+			ButtonList[ guiOptionsToggles[ counter ] ]->uiFlags &= ~BUTTON_CLICKED_ON;
 		}
 	}
 }

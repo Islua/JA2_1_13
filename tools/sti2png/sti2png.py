@@ -308,11 +308,25 @@ def main():
     ap.add_argument('--sample', type=int, default=0, help='randomly sample N files')
     ap.add_argument('--no-verify', action='store_true')
     ap.add_argument('--verify-only', action='store_true')
+    ap.add_argument('--skip-existing', action='store_true',
+                    help='skip STIs whose primary PNG output already exists (resume)')
     args = ap.parse_args()
 
     indir = Path(args.input_dir)
     outdir = Path(args.output_dir)
     files = collect_files(indir)
+    if args.skip_existing:
+        # Resume support: drop STIs whose primary PNG output is already on disk.
+        # Multi-sub files write <stem>_<i>.png; the primary marker is <stem>.png,
+        # which convert_one only writes for single-sub files — so for multi-sub
+        # inputs also accept the presence of <stem>_0.png.
+        def _done(f):
+            base = outdir / f.relative_to(indir)
+            return (base.with_suffix('.png').exists()
+                    or base.with_name(base.stem + '_0.png').exists())
+        before = len(files)
+        files = [f for f in files if not _done(f)]
+        print(f'skip-existing: {before - len(files)} already done, {len(files)} remaining')
     if args.sample:
         import random
         random.seed(42)

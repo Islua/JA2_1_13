@@ -145,6 +145,8 @@ void InitializeMines( void )
 		SectorInfo[ SECTOR( gMineStatus[i].sSectorX, gMineStatus[i].sSectorY ) ].uiFlags |= SF_MINING_SITE;
 	}
 #if 0
+	// Superseded mine-status bookkeeping (mining now driven by Lua side);
+	// kept for reference pending domain review.
 	UINT8 ubMineIndex;
 	MINE_STATUS_TYPE *pMineStatus;
 	UINT8 ubMineProductionIncreases;
@@ -907,6 +909,7 @@ BOOLEAN SaveMineStatusToSaveGameFile( HWFILE hFile )
 	return g_luaMines.Save(hFile);
 
 #if 0
+	// Legacy binary save path, replaced by g_luaMines.Save() above.
 	UINT32	uiNumBytesWritten;
 
 	//Save the MineStatus
@@ -1308,6 +1311,7 @@ INT8 GetIdOfMineForSector( INT16 sSectorX, INT16 sSectorY, INT8 bSectorZ )
 		bMineIndex = GetMineIndexForSector( sSectorX, sSectorY );
 	}
 #if 0
+	// Legacy first-level mine handling, superseded by Lua mine data.
 	// handle for first level
 	else if( bSectorZ == 1 )
 	{

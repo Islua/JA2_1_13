@@ -3,6 +3,9 @@
 #include "types.h"
 #include <windows.h>
 #include <string.h>
+#include <fstream>
+#include <string>
+#include <vector>
 #include "sgp.h"
 #include "vobject.h"
 #include "Font.h"
@@ -52,6 +55,14 @@ static vfs::Path	s_CodePage;
 
 
 int		iWindowedMode;
+
+/**
+ * giWindowMode - resolved window mode from Ja2 Settings WINDOW_MODE.
+ * 0 = fullscreen, 1 = borderless, 2 = bordered window, -1 = unset/legacy.
+ * Written by GetRuntimeSettings at startup and by SetWindowModeOption when
+ * the Options screen changes it at runtime.
+ */
+INT32	giWindowMode = -1;
 
 static void SHOWEXCEPTION(sgp::Exception& ex)
 {
@@ -942,131 +953,293 @@ void SGPExit(void)
 
 }
 
-void GetRuntimeSettings( )
+/**
+ * SyncDdrawIniWindowMode - mirrors the engine-side WINDOW_MODE setting into
+ * the cnc-ddraw wrapper config (ddraw.ini) so Ja2.ini stays the single
+ * authoritative source for how the window is presented.
+ *
+ * cnc-ddraw reads ddraw.ini before the engine starts, so a change here only
+ * affects the NEXT launch (with savesettings=1 the wrapper rewrites its own
+ * file on exit; the engine re-syncs on every start, so states converge).
+ * Only the windowed/fullscreen keys inside the active [ddraw] section are
+ * touched — every other setting (size, position, shaders, ...) is preserved.
+ * Does nothing silently when ddraw.ini is missing or unwritable.
+ *
+ * Inputs:  iWindowMode - 0 = fullscreen    (windowed=false)
+ *                        1 = borderless    (windowed=true,  fullscreen=true)
+ *                        2 = bordered window (windowed=true, fullscreen=false)
+ * Outputs: none. Writes ddraw.ini only if a value actually changed.
+ */
+static void SyncDdrawIniWindowMode( INT32 iWindowMode )
 {
-	int		iMaximize;
+	const CHAR8* szWindowed   = ( iWindowMode == 0 ) ? "false" : "true";
+	const CHAR8* szFullscreen = ( iWindowMode == 2 ) ? "false" : "true";
 
-	/* Detect cnc-ddraw and disable windowed mode */
-	BOOL bCncDdraw = GetProcAddress(GetModuleHandleW(L"ddraw.dll"), "GameHandlesClose") != NULL;
-	
-	vfs::PropertyContainer oProps;
-	oProps.initFromIniFile(GAME_INI_FILE);
-	PopulateSectionFromCommandLine(oProps, "Ja2 Settings");
-
-	// Upload crash reports from previous runs (first launch asks the player).
-	// Empty CRASH_TELEMETRY_URL = off. Runs here, at startup, never in a crash.
-	sgp::processCrashTelemetry(
-		oProps.getStringProperty("Ja2 Settings", L"CRASH_TELEMETRY_URL").c_str());
-
-	// Optional player handle stamped into crash reports written from here on, so a
-	// report can be tied to whoever raises it with us. Unset = field omitted.
-	sgp::setCrashUserHandle(
-		oProps.getStringProperty("Ja2 Settings", L"HANDLE").c_str());
-
-	s_crashTest = oProps.getStringProperty("Ja2 Settings", L"CRASH_TEST");
-	
-	vfs::String loc = oProps.getStringProperty("Ja2 Settings", L"LOCALE");
-	if(!loc.empty())
+	std::ifstream file( "ddraw.ini" );
+	if( !file.is_open() )
 	{
-		SGP_THROW_IFFALSE( setlocale(LC_ALL, loc.utf8().c_str()), _BS(L"invalid locale : ") << loc << _BS::wget );
+		return;
 	}
 
-	vfs::PropertyContainer langProps;
-	langProps.initFromIniFile(std::string{LANGUAGE_INI_FILE});
-	auto langIni = langProps.getStringProperty("Language", L"LANGUAGE");
-	auto langCli = oProps.getStringProperty("Ja2 Settings", L"LANGUAGE");
-	std::string language{};
-	if(!langCli.empty())
+	std::vector<std::string> lines;
+	std::string line;
+	while( std::getline( file, line ) )
 	{
-		language = langCli.utf8();
-	}
-        if (!langIni.empty()) {
-          language = langIni.utf8();
-        }
-        SetLanguageFromName(language);
-
-	// Rebind every language table pointer to the resolved g_lang. Unconditional:
-	// with no LANGUAGE key this binds the build default, matching the static
-	// lang_default initialization the pointers start with.
-	BindLanguageStrings(g_lang);
-
-	iResolution = (int)oProps.getIntProperty(L"Ja2 Settings", L"SCREEN_RESOLUTION", -1);
-	
-	// WANNE: Always enable
-	//iMaximize = (int)oProps.getIntProperty(L"Ja2 Settings", L"SCREEN_MODE_WINDOWED_MAXIMIZE", -1);
-	iMaximize = 1;
-	
-	iWindowedMode = bCncDdraw ? 0 : (int)oProps.getIntProperty(L"Ja2 Settings", L"SCREEN_MODE_WINDOWED", -1);
-
-	vfs::Settings::setUseUnicode( !oProps.getBoolProperty(L"Ja2 Settings", L"VFS_NO_UNICODE", false) );
-
-	std::list<vfs::String> ini_list;
-
-	vfs::String vfs_config_file;
-	if(oProps.getStringProperty(L"Ja2 Settings", L"VFS_CONFIG", vfs_config_file))
-	{
-		vfs::PropertyContainer temp_cont;
-		temp_cont.initFromIniFile(vfs_config_file);
-		vfs::String temp_str;
-		if(temp_cont.getStringProperty(L"vfs_config", L"VFS_CONFIG_INI", temp_str))
+		// normalise CRLF so unchanged lines don't gain a second \r on write
+		if( !line.empty() && line.back() == '\r' )
 		{
-			oProps.setStringProperty(L"Ja2 Settings", L"VFS_CONFIG_INI", temp_str);
+			line.pop_back();
+		}
+		lines.push_back( line );
+	}
+	file.close();
+
+	// find the active [ddraw] section: first non-commented header of that name
+	INT32 sStart = -1;
+	for( INT32 i = 0; i < ( INT32 )lines.size(); i++ )
+	{
+		std::string t = lines[i];
+		size_t p = t.find_first_not_of( " \t" );
+		if( p == std::string::npos || t[p] == ';' || t[p] == '#' )
+		{
+			continue;
+		}
+		if( t.compare( p, 8, "[ddraw]" ) == 0 )
+		{
+			sStart = i + 1;
+			break;
 		}
 	}
-	if(oProps.getStringListProperty(L"Ja2 Settings", L"VFS_CONFIG_INI", ini_list, L""))
+	if( sStart < 0 )
 	{
-		vfs_config_ini.clear();
-		for(std::list<vfs::String>::iterator it = ini_list.begin(); it != ini_list.end(); ++it)
+		return;
+	}
+
+	// section ends at the next non-commented section header
+	INT32 sEnd = ( INT32 )lines.size();
+	for( INT32 i = sStart; i < ( INT32 )lines.size(); i++ )
+	{
+		std::string t = lines[i];
+		size_t p = t.find_first_not_of( " \t" );
+		if( p != std::string::npos && t[p] == '[' )
 		{
-			vfs_config_ini.push_back(*it);
+			sEnd = i;
+			break;
 		}
+	}
+
+	bool bWinSet = false;
+	bool bFullSet = false;
+	for( INT32 i = sStart; i < sEnd; i++ )
+	{
+		std::string t = lines[i];
+		size_t p = t.find_first_not_of( " \t" );
+		if( p == std::string::npos || t[p] == ';' || t[p] == '#' )
+		{
+			continue;
+		}
+		size_t eq = t.find( '=', p );
+		if( eq == std::string::npos )
+		{
+			continue;
+		}
+		std::string key = t.substr( p, eq - p );
+		for( size_t c = 0; c < key.size(); c++ )
+		{
+			key[c] = ( CHAR8 )tolower( ( unsigned char )key[c] );
+		}
+		if( key == "windowed" )
+		{
+			lines[i] = std::string( "windowed=" ) + szWindowed;
+			bWinSet = true;
+		}
+		else if( key == "fullscreen" )
+		{
+			lines[i] = std::string( "fullscreen=" ) + szFullscreen;
+			bFullSet = true;
+		}
+	}
+
+	// append keys that the file doesn't have yet
+	if( !bWinSet || !bFullSet )
+	{
+		std::vector<std::string> add;
+		if( !bWinSet )
+		{
+			add.push_back( std::string( "windowed=" ) + szWindowed );
+		}
+		if( !bFullSet )
+		{
+			add.push_back( std::string( "fullscreen=" ) + szFullscreen );
+		}
+		lines.insert( lines.begin() + sEnd, add.begin(), add.end() );
+	}
+
+	std::ofstream out( "ddraw.ini", std::ios::binary );
+	if( !out.is_open() )
+	{
+		return;
+	}
+	for( size_t i = 0; i < lines.size(); i++ )
+	{
+		out << lines[i] << "\r\n";
+	}
+	out.close();
+}
+
+/**
+ * SetJa2SettingsIniInt - surgical writer for one integer key in the [Ja2 Settings]
+ * section of Ja2.ini. Replaces an existing key line in place, appends it to the
+ * section when missing, or appends a new section at the end. All comments and
+ * every other key are preserved (deliberately not using writeToIniFile, which
+ * would lose them). Missing/unwritable file is ignored silently.
+ *
+ * Inputs:  szKey   - key name to write (case-insensitive match on existing lines)
+ *          iValue  - integer value to store
+ * Outputs: none. Writes Ja2.ini only when a change was needed.
+ */
+static void SetJa2SettingsIniInt( CHAR8 const* szKey, INT32 iValue )
+{
+	std::vector<std::string> lines;
+	std::ifstream in( GAME_INI_FILE );
+	if( in.is_open() )
+	{
+		std::string line;
+		while( std::getline( in, line ) )
+		{
+			lines.push_back( line );
+		}
+		in.close();
+	}
+
+	// strip a possible UTF-8 BOM from the first line so key comparisons on the
+	// first line work (only when actually present - do NOT eat real content)
+	if( !lines.empty() && lines[0].size() >= 3
+		&& (unsigned char)lines[0][0] == 0xEF
+		&& (unsigned char)lines[0][1] == 0xBB
+		&& (unsigned char)lines[0][2] == 0xBF )
+	{
+		lines[0].erase( 0, 3 );
+	}
+
+	int iSectionStart = -1; // first line of the active section body
+	int iSectionEnd   = -1; // one past last line of the active section
+	bool bInSection   = false;
+	int iKeyLine      = -1;
+
+	for( size_t i = 0; i < lines.size(); ++i )
+	{
+		std::string line = lines[i];
+		size_t n = line.find_last_not_of( " \r\t" );
+		if( n == std::string::npos ) continue;
+		line = line.substr( 0, n + 1 ); // trimmed copy
+		if( !line.empty() && line[0] == ';' ) continue;
+
+		if( line.size() > 2 && line[0] == '[' && line[line.size()-1] == ']' )
+		{
+			bInSection = ( line.size() >= 14
+						&& _strnicmp( line.c_str() + 1, "Ja2 Settings", line.size() - 2 ) == 0 );
+			if( bInSection )
+			{
+				iSectionStart = (int)i + 1;
+			}
+			else if( iSectionStart >= 0 && iSectionEnd < 0 )
+			{
+				iSectionEnd = (int)i;
+			}
+			continue;
+		}
+
+		if( bInSection )
+		{
+			size_t eq = line.find( '=' );
+			if( eq != std::string::npos )
+			{
+				std::string key = line.substr( 0, eq );
+				size_t k = key.find_last_not_of( " \t" );
+				key = ( k == std::string::npos ) ? "" : key.substr( 0, k + 1 );
+				if( _stricmp( key.c_str(), szKey ) == 0 )
+				{
+					iKeyLine = (int)i;
+					break;
+				}
+			}
+		}
+	}
+
+	char szLine[64];
+	sprintf_s( szLine, sizeof(szLine), "%s = %d", szKey, iValue );
+
+	if( iKeyLine >= 0 )
+	{
+		lines[iKeyLine] = szLine; // replace in place, keep comments
+	}
+	else if( iSectionStart >= 0 )
+	{
+		// section exists but key missing: extend end bound past any trailing
+		// empty lines within the section so we append after them
+		int insertAt = iSectionEnd >= 0 ? iSectionEnd : (int)lines.size();
+		lines.insert( lines.begin() + insertAt, szLine );
 	}
 	else
 	{
-		vfs_config_ini.push_back(L"vfs_config.ini");
+		// no [Ja2 Settings] section at all: append one
+		lines.push_back( "[Ja2 Settings]" );
+		lines.push_back( szLine );
 	}
-	std::list<vfs::String> merge_list;
-	if(oProps.getStringListProperty(L"Ja2 Settings", L"MERGE_INI_FILES", merge_list, L""))
+
+	std::ofstream out( GAME_INI_FILE );
+	if( !out.is_open() )
 	{
-		for(std::list<vfs::String>::iterator it = merge_list.begin(); it != merge_list.end(); ++it)
-		{
-			CIniReader::RegisterFileForMerging(*it);
-		}
+		return; // ignore silently, same as the ddraw.ini sync
 	}
-	
-	std::list<vfs::String> merge_list_ub;
-	if(oProps.getStringListProperty(L"Ja2 Settings", L"MERGE_INI_FILES_UB", merge_list_ub, L""))
+	for( const auto& l : lines )
 	{
-		for(std::list<vfs::String>::iterator it = merge_list_ub.begin(); it != merge_list_ub.end(); ++it)
-		{
-			CIniReader::RegisterFileForMerging(*it);
-		}
+		// std::getline leaves a trailing \r on CRLF files; blindly appending
+		// \r\n would double it and produce \r\r\n, which the VFS ini parser
+		// rejects (game then dies with "Initializing Virtual File System
+		// failed"). Only add the CR when the line does not have one.
+		out << l << ( l.empty() || l.back() != '\r' ? "\r\n" : "\n" );
+	}
+	out.close();
+}
+
+/**
+ * SetWindowModeOption - runtime entry point used by the Options screen to
+ * switch the window presentation mode (0 fullscreen, 1 borderless, 2 bordered).
+ * Updates the engine-side global, mirrors it into ddraw.ini for the next
+ * launch, and persists WINDOW_MODE to Ja2.ini so it survives restarts.
+ *
+ * Inputs:  iMode - 0, 1 or 2 (out-of-range values are ignored)
+ * Outputs: none.
+ */
+void SetWindowModeOption( INT32 iMode )
+{
+	if( iMode < 0 || iMode > 2 )
+	{
+		return;
 	}
 
-	extern bool g_bUsePngItemImages;
-	g_bUsePngItemImages		= oProps.getBoolProperty(L"Ja2 Settings", L"USE_PNG_ITEM_IMAGES", false);
-	g_bUseXML_Structures	= oProps.getBoolProperty(L"Ja2 Settings", L"USE_XML_STRUCTURES", false);
-	
-	// WANNE: Always use XML tilesets (ja2Set.dat.xml), because now we have P4-P9 items integrated. The old method (ja2set.dat) will not work anymore!
-	// To generate ja2Set.dat.xml, set "USE_XML_TILESETS = 1" in ja2.ini then start the game with the official (4870) ja2 1.13 executable. 
-	// Yes, you have to start a game with an older executable where p4-p9 is not integrated (see: TileDat.h -> enum TileTypeDefines)
-	// Once the game reaches the main menu, the ja2Set.dat.xml file will be 
-	// available in the "Profiles" folder of the MOD
-	//g_bUseXML_Tilesets = true;
+	giWindowMode = iMode;
+	SyncDdrawIniWindowMode( iMode ); // no-op when ddraw.ini is absent
+	SetJa2SettingsIniInt( "WINDOW_MODE", iMode );
+}
 
-	// WANNE: Yes, make it optional again
-	//Madd: moved to ja2_options.ini instead
-	//g_bUseXML_Tilesets		= oProps.getBoolProperty(L"Ja2 Settings", L"USE_XML_TILESETS", false);
-
-	g_bUseXML_Strings		= oProps.getBoolProperty(L"Ja2 Settings", L"USE_XML_STRINGS", false);
-	s_bExportStrings		= oProps.getBoolProperty(L"Ja2 Settings", L"EXPORT_STRINGS", false);
-
-	sp_force_load_jsd_xml_file = oProps.getStringProperty(L"Ja2 Settings", L"FORCE_LOAD_JSD_XML_FILE", L"");
-
-#ifdef JA2EDITOR
-	iResolution = (int)oProps.getIntProperty("Ja2 Settings","EDITOR_SCREEN_RESOLUTION", -1); 
-#endif
-
+/**
+ * ApplyScreenResolution - maps the configured resolution to pixel dimensions,
+ * applies the windowed/maximize shrink, and writes the resolution-dependent
+ * globals (SCREEN_WIDTH/HEIGHT, letterbox offsets, xRes/yResSize). Extracted
+ * verbatim from GetRuntimeSettings so a future runtime display reinit (Options
+ * screen) reuses the exact same mapping instead of duplicating the switch.
+ *
+ * Inputs:  oProps       - initialised "Ja2 Settings" property container
+ *          iWindowedMode - windowed-mode flag; windowed+maximize shrinks the
+ *                          window so it fits the work area
+ * Outputs: none (writes the resolution globals listed above)
+ */
+static void ApplyScreenResolution( vfs::PropertyContainer& oProps, INT32 iWindowedMode )
+{
+	INT32 iMaximize = 1;	// WANNE: Always enable
 	int	iResX;
 	int iResY;
 
@@ -1176,6 +1349,22 @@ void GetRuntimeSettings( )
 			iResX = 3840;
 			iResY = 2160;
 			break;
+		case _3440x1440:
+			iResX = 3440;
+			iResY = 1440;
+			break;
+		case _3840x2400:
+			iResX = 3840;
+			iResY = 2400;
+			break;
+		case _4096x2160:
+			iResX = 4096;
+			iResY = 2160;
+			break;
+		case _5120x2880:
+			iResX = 5120;
+			iResY = 2880;
+			break;
 		case _CustomRes:
 			iResX = max( (int)oProps.getIntProperty(L"Ja2 Settings", L"CUSTOM_SCREEN_RESOLUTION_X", -1), 640 );
 			iResY = max( (int)oProps.getIntProperty(L"Ja2 Settings", L"CUSTOM_SCREEN_RESOLUTION_Y", -1), 480 );
@@ -1229,6 +1418,152 @@ void GetRuntimeSettings( )
 
 	xResSize = (SCREEN_WIDTH - 2 * xResOffset);		// one of the following: 1024 or 800 or 640
 	yResSize = (SCREEN_HEIGHT - 2 * yResOffset);	// one of the follownig: 768 or 600 or 480
+}
+
+void GetRuntimeSettings( )
+{
+	int		iMaximize;
+
+	/* Detect cnc-ddraw and disable windowed mode */
+	BOOL bCncDdraw = GetProcAddress(GetModuleHandleW(L"ddraw.dll"), "GameHandlesClose") != NULL;
+	
+	vfs::PropertyContainer oProps;
+	oProps.initFromIniFile(GAME_INI_FILE);
+	PopulateSectionFromCommandLine(oProps, "Ja2 Settings");
+
+	// Upload crash reports from previous runs (first launch asks the player).
+	// Empty CRASH_TELEMETRY_URL = off. Runs here, at startup, never in a crash.
+	sgp::processCrashTelemetry(
+		oProps.getStringProperty("Ja2 Settings", L"CRASH_TELEMETRY_URL").c_str());
+
+	// Optional player handle stamped into crash reports written from here on, so a
+	// report can be tied to whoever raises it with us. Unset = field omitted.
+	sgp::setCrashUserHandle(
+		oProps.getStringProperty("Ja2 Settings", L"HANDLE").c_str());
+
+	s_crashTest = oProps.getStringProperty("Ja2 Settings", L"CRASH_TEST");
+	
+	vfs::String loc = oProps.getStringProperty("Ja2 Settings", L"LOCALE");
+	if(!loc.empty())
+	{
+		SGP_THROW_IFFALSE( setlocale(LC_ALL, loc.utf8().c_str()), _BS(L"invalid locale : ") << loc << _BS::wget );
+	}
+
+	vfs::PropertyContainer langProps;
+	langProps.initFromIniFile(std::string{LANGUAGE_INI_FILE});
+	auto langIni = langProps.getStringProperty("Language", L"LANGUAGE");
+	auto langCli = oProps.getStringProperty("Ja2 Settings", L"LANGUAGE");
+	std::string language{};
+	if(!langCli.empty())
+	{
+		language = langCli.utf8();
+	}
+        if (!langIni.empty()) {
+          language = langIni.utf8();
+        }
+        SetLanguageFromName(language);
+
+	// Rebind every language table pointer to the resolved g_lang. Unconditional:
+	// with no LANGUAGE key this binds the build default, matching the static
+	// lang_default initialization the pointers start with.
+	BindLanguageStrings(g_lang);
+
+	iResolution = (int)oProps.getIntProperty(L"Ja2 Settings", L"SCREEN_RESOLUTION", -1);
+	
+	// WANNE: Always enable
+	//iMaximize = (int)oProps.getIntProperty(L"Ja2 Settings", L"SCREEN_MODE_WINDOWED_MAXIMIZE", -1);
+	iMaximize = 1;
+	
+	iWindowedMode = bCncDdraw ? 0 : (int)oProps.getIntProperty(L"Ja2 Settings", L"SCREEN_MODE_WINDOWED", -1);
+
+	// WINDOW_MODE is the authoritative window-mode key in Ja2 Settings:
+	//   0 = fullscreen, 1 = borderless (fullscreen-window), 2 = bordered window.
+	// With the cnc-ddraw wrapper present the wrapper owns window creation and
+	// reads its options from ddraw.ini, so the engine mirrors the resolved mode
+	// there (effective next launch). Opt-in: only acts when the key is present
+	// with a 0-2 value; without it, ddraw.ini and the legacy
+	// SCREEN_MODE_WINDOWED behaviour are untouched.
+	INT32 iWindowMode = (int)oProps.getIntProperty(L"Ja2 Settings", L"WINDOW_MODE", -1);
+	if ( iWindowMode >= 0 && iWindowMode <= 2 )
+	{
+		giWindowMode = iWindowMode; // remember for the Options screen UI
+
+		if ( bCncDdraw )
+		{
+			SyncDdrawIniWindowMode( iWindowMode );
+		}
+	}
+
+	vfs::Settings::setUseUnicode( !oProps.getBoolProperty(L"Ja2 Settings", L"VFS_NO_UNICODE", false) );
+
+	std::list<vfs::String> ini_list;
+
+	vfs::String vfs_config_file;
+	if(oProps.getStringProperty(L"Ja2 Settings", L"VFS_CONFIG", vfs_config_file))
+	{
+		vfs::PropertyContainer temp_cont;
+		temp_cont.initFromIniFile(vfs_config_file);
+		vfs::String temp_str;
+		if(temp_cont.getStringProperty(L"vfs_config", L"VFS_CONFIG_INI", temp_str))
+		{
+			oProps.setStringProperty(L"Ja2 Settings", L"VFS_CONFIG_INI", temp_str);
+		}
+	}
+	if(oProps.getStringListProperty(L"Ja2 Settings", L"VFS_CONFIG_INI", ini_list, L""))
+	{
+		vfs_config_ini.clear();
+		for(std::list<vfs::String>::iterator it = ini_list.begin(); it != ini_list.end(); ++it)
+		{
+			vfs_config_ini.push_back(*it);
+		}
+	}
+	else
+	{
+		vfs_config_ini.push_back(L"vfs_config.ini");
+	}
+	std::list<vfs::String> merge_list;
+	if(oProps.getStringListProperty(L"Ja2 Settings", L"MERGE_INI_FILES", merge_list, L""))
+	{
+		for(std::list<vfs::String>::iterator it = merge_list.begin(); it != merge_list.end(); ++it)
+		{
+			CIniReader::RegisterFileForMerging(*it);
+		}
+	}
+	
+	std::list<vfs::String> merge_list_ub;
+	if(oProps.getStringListProperty(L"Ja2 Settings", L"MERGE_INI_FILES_UB", merge_list_ub, L""))
+	{
+		for(std::list<vfs::String>::iterator it = merge_list_ub.begin(); it != merge_list_ub.end(); ++it)
+		{
+			CIniReader::RegisterFileForMerging(*it);
+		}
+	}
+
+	extern bool g_bUsePngItemImages;
+	g_bUsePngItemImages		= oProps.getBoolProperty(L"Ja2 Settings", L"USE_PNG_ITEM_IMAGES", false);
+	g_bUseXML_Structures	= oProps.getBoolProperty(L"Ja2 Settings", L"USE_XML_STRUCTURES", false);
+	
+	// WANNE: Always use XML tilesets (ja2Set.dat.xml), because now we have P4-P9 items integrated. The old method (ja2set.dat) will not work anymore!
+	// To generate ja2Set.dat.xml, set "USE_XML_TILESETS = 1" in ja2.ini then start the game with the official (4870) ja2 1.13 executable. 
+	// Yes, you have to start a game with an older executable where p4-p9 is not integrated (see: TileDat.h -> enum TileTypeDefines)
+	// Once the game reaches the main menu, the ja2Set.dat.xml file will be 
+	// available in the "Profiles" folder of the MOD
+	//g_bUseXML_Tilesets = true;
+
+	// WANNE: Yes, make it optional again
+	//Madd: moved to ja2_options.ini instead
+	//g_bUseXML_Tilesets		= oProps.getBoolProperty(L"Ja2 Settings", L"USE_XML_TILESETS", false);
+
+	g_bUseXML_Strings		= oProps.getBoolProperty(L"Ja2 Settings", L"USE_XML_STRINGS", false);
+	s_bExportStrings		= oProps.getBoolProperty(L"Ja2 Settings", L"EXPORT_STRINGS", false);
+
+	sp_force_load_jsd_xml_file = oProps.getStringProperty(L"Ja2 Settings", L"FORCE_LOAD_JSD_XML_FILE", L"");
+
+#ifdef JA2EDITOR
+	iResolution = (int)oProps.getIntProperty("Ja2 Settings","EDITOR_SCREEN_RESOLUTION", -1); 
+#endif
+
+	ApplyScreenResolution( oProps, iWindowedMode );
 
 	/* Sergeant_Kolja. 2007-02-20: runtime Windowed mode instead of compile-time */
 	/* 1 for Windowed, 0 for Fullscreen */

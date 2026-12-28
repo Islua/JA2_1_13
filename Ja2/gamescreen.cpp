@@ -449,28 +449,6 @@ UINT32	MainGameScreenHandle(void)
 	JA25_HandleUpdateOfStrategicAi();
 #endif
 
-#if 0
-	{
-		PTR pData, pDestBuf;
-		UINT32 uiPitch, uiDestPitchBYTES;
-
-		pData = LockMouseBuffer( &uiPitch );
-
-		pDestBuf = LockVideoSurface(guiRENDERBUFFER, &uiDestPitchBYTES);
-
-		Blt16BPPTo16BPP((UINT16 *)pDestBuf, uiDestPitchBYTES,
-					(UINT16 *)pData, uiPitch,
-					0 , 0,
-					0 , 0,
-					64, 64 );
-
-		UnlockMouseBuffer( );
-		UnLockVideoSurface(guiRENDERBUFFER);
-		InvalidateRegion( 0, 0, 64, 64 );
-
-		//mprintf( 0, 55, L"W: %dH: %d", gsCurMouseWidth, gsCurMouseHeight );
-	}
-#endif
 
 	if ( gfBeginEndTurn )
 	{

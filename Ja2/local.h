@@ -70,9 +70,23 @@ typedef enum
 	_2560x1600	= 24,
 	_3840x2160	= 25,
 	_CustomRes	= 26,
+
+	// Modern wide/ultrawide modes. APPEND-ONLY below _CustomRes: the enum
+	// values are persisted as SCREEN_RESOLUTION in user ja2.ini files, so
+	// existing numbers must never shift. All of these land in the 1024-class
+	// letterbox branch (the ordering rules above only matter up to _1024x768).
+	_3440x1440	= 27,
+	_3840x2400	= 28,
+	_4096x2160	= 29,	// DCI 4K theatre master
+	_5120x2880	= 30,	// 5K
 } SCREEN_RESOLUTION;
 
 extern BOOLEAN fDisplayOverheadMap;
+
+//--- Window presentation mode (Ja2 Settings WINDOW_MODE / ddraw.ini sync) ---
+// Defined in sgp/sgp.cpp. Cycle order: 0 fullscreen, 1 borderless, 2 bordered.
+extern INT32 giWindowMode;
+void SetWindowModeOption(INT32 iMode);
 
 #define PIXEL_DEPTH			16
 

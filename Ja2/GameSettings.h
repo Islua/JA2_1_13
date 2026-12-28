@@ -109,6 +109,14 @@ enum
 	TOPTION_ALT_PATHFINDING,
 	TOPTION_IMPROVED_LIGHTING,
 
+	// Window presentation mode: cycles Fullscreen / Borderless / Bordered window.
+	// Stored in Ja2.ini (WINDOW_MODE) and synced to ddraw.ini by
+	// SetWindowModeOption; the visible change happens on the next launch.
+	// INSERTION NOTE: i18n zOptionsToggleText / zOptionsScreenHelpText arrays
+	// are indexed positionally by TOPTION - a new option here requires the
+	// matching entry in all 8 i18n language tables at the same position.
+	TOPTION_WINDOW_MODE,
+
 	// arynn: Debug/Cheat
 	TOPTION_CHEAT_MODE_OPTIONS_HEADER,
 	TOPTION_FORCE_BOBBY_RAY_SHIPMENTS,			// force all pending Bobby Ray shipments

@@ -163,7 +163,7 @@ jobs:
       - name: Test
         if: matrix.application == 'ja2'
         run: |
-          cmake --build build/ --target ja2_tests
+          cmake --build build/ --target ja2_tests ja2_core_tests
           ctest --test-dir build --output-on-failure
       - name: Build
         run: |

@@ -6064,11 +6064,6 @@ FAILED_TO_SAVE:
 		UnPauseAfterSaveGame();
 	}
 
-	//Delete the failed attempt at saving
-#if 0
-	// 0verhaul:	Temporarily disabled to try to troubleshoot save game problems
-	DeleteSaveGameNumber( ubSaveGameID );
-#endif
 
 	//Put out an error message
 	ScreenMsg( FONT_MCOLOR_WHITE, MSG_INTERFACE, zSaveLoadText[SLG_SAVE_GAME_ERROR] );

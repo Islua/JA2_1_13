@@ -133,6 +133,16 @@ bool vfs::CReadLine::fromBuffer(std::string& line)
 					// the \r is most probably followed by \n. 'swallow' both characters
 					*temp++;
 					_buffer_pos++;
+					// tolerate "\r\r\n" line endings left by sloppy writers (e.g.
+					// hand-edited or legacy-saved ini files): skip a second stray
+					// CR too, otherwise the refill below fails for file-owned
+					// CReadLine and line iteration stops dead, silently losing
+					// every line after it (ja2.ini -> VFS init fails).
+					if( (_buffer_pos < BUFFER_SIZE) && (*temp == '\r') )
+					{
+						*temp++;
+						_buffer_pos++;
+					}
 					if( (_buffer_pos < BUFFER_SIZE) && (*temp == '\n' || *temp == 0) )
 					{
 						// increase buffer position, so that we can start with a valid character in the next run

@@ -277,6 +277,18 @@ Source: `Ja2/Options Screen.cpp` GetOptionsScreenUserInput() (~line 951)
 - `q` → QUIT → process exits cleanly (MainMenuScreen.cpp line 477)
 - Full exit path: Options `q` → dialog `y` → Main Menu `q` → app closed
 
+### Double-Escape nuance (2026-12-28, live smoke test)
+When a dialog is open inside the laptop (e.g. the new-game briefing email),
+the **first** `Escape` dismisses the dialog; a **second** `Escape` shuts the
+laptop down. Scripted smoke loops should press Escape twice (or check state
+between presses) before expecting the strategic map.
+
+### Full smoke loop verified on post-cleanup build (2026-12-28)
+launch → Esc → `n` → Enter → Esc (intro) → laptop (briefing email) →
+Esc ×2 → strategic map → `o` (options) → `q` → `y` (dialog) → main menu →
+`q` → clean exit (sound.log shows normal FMOD shutdown, no crash report).
+Tactical-map leg not covered — requires mouse-driven travel.
+
 ### Laptop Button, Strategic Map Bottom Bar (mouse)
 From `Strategic/Map Screen Interface Bottom.cpp` lines 2175/2209:
 - 1280-wide layout: `UI_BOTTOM.Button.Laptop = { x + 1096, y + 48 }`

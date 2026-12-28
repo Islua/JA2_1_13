@@ -6611,6 +6611,7 @@ STR16		zOptionsToggleText[] =
 	L"Start at maximum aim",
 	L"Alternative pathfinding",
 	L"Improved lighting",
+	L"Window mode",		// TOPTION_WINDOW_MODE: cycles window presentation mode (applies next launch)
 	L"--Options mode triche--",				// TOPTION_CHEAT_MODE_OPTIONS_HEADER,
 	L"Forcer envois Bobby Ray",				// force all pending Bobby Ray shipments
 	L"-----------------",					// TOPTION_CHEAT_MODE_OPTIONS_END
@@ -6732,6 +6733,7 @@ STR16	zOptionsScreenHelpText[] =
 	L"When ON, aiming at enemy will start at maximum aiming instead of default no aim",
 	L"When ON, Use A* pathfinding algorithm, instead of original",
 	L"When ON, the ingame lighting will be more detailed. Does not affect gameplay visibility",
+	L"Cycles the window presentation mode: fullscreen, borderless, or bordered window. Takes effect on the next game launch.",		// TOPTION_WINDOW_MODE help (TODO: translate)		// TOPTION_WINDOW_MODE help
 	L"(text not rendered)TOPTION_CHEAT_MODE_OPTIONS_HEADER",
 	L"Forcer tous les envois en attente de Bobby Ray",
 	L"(text not rendered)TOPTION_CHEAT_MODE_OPTIONS_END",

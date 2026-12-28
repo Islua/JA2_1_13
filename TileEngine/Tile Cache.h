@@ -30,6 +30,7 @@ extern TILE_CACHE_ELEMENT		*gpTileCache;
 
 BOOLEAN InitTileCache( );
 void DeleteTileCache( );
+void ResetTileCache( );
 
 
 INT32 GetCachedTile( const STR8 cFilename );
