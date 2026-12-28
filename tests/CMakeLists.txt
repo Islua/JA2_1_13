@@ -43,6 +43,8 @@ add_executable(ja2_core_tests
   VfsStringCore.cpp
   VfsStringTools.cpp
   WordWrapLayout.cpp
+  StciLoader.cpp
+  RenderZ.cpp
   core_stubs.cpp
   EncryptedFile.cpp
   ExitGridTable.cpp
@@ -63,6 +65,10 @@ add_executable(ja2_core_tests
   # TGA importer under test; TgaLoader.cpp drives it through the shared
   # in-memory FileMan fake (FileManStub).
   "${CMAKE_SOURCE_DIR}/sgp/impTGA.cpp"
+  # ST(C)I loader under test; StciLoader.cpp routes it through FileManStub
+  # and supplies the hardware pixel masks + ConvertRGBDistribution565To*
+  # converters (homes: himage.cpp/video.cpp) as recording stubs.
+  "${CMAKE_SOURCE_DIR}/sgp/STCI.cpp"
   # +1-shifted string table decoder under test; EncryptedFile.cpp supplies
   # the gGameExternalOptions global that inline Random() reads.
   "${CMAKE_SOURCE_DIR}/Utils/Encrypted File.cpp"
@@ -79,6 +85,9 @@ add_executable(ja2_core_tests
   "${CMAKE_SOURCE_DIR}/TileEngine/Fog Of War.cpp"
   "${CMAKE_SOURCE_DIR}/TileEngine/Isometric Utils.cpp"
   "${CMAKE_SOURCE_DIR}/TileEngine/Simple Render Utils.cpp"
+  # Render-order Z-level math under test; RenderZ.cpp reuses the screen
+  # globals defined by IsometricGeometry.cpp in this binary.
+  "${CMAKE_SOURCE_DIR}/TileEngine/Render Z.cpp"
   "${CMAKE_SOURCE_DIR}/Utils/KeyMap.cpp"
   # Popup box UI layer under test; PopupBoxLayout.cpp supplies the video/font
   # stubs so box geometry and screen clamping run headless.

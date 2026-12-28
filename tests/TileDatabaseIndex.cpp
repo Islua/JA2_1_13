@@ -394,30 +394,46 @@ namespace
 		// in a deque (deque insertion never invalidates references).
 		void AddLandChain(INT32 iMapIndex, std::initializer_list<UINT16> indices)
 		{
+			AddChain(m_MapData[iMapIndex], 0, indices); // pLandHead == pLevelNodes[0]
+		}
+
+		// Same, but linked into the structure layer (pStructHead ==
+		// pLevelNodes[3], per worlddef.h).
+		void AddStructChain(INT32 iMapIndex, std::initializer_list<UINT16> indices)
+		{
+			AddChain(m_MapData[iMapIndex], 3, indices);
+		}
+
+	private:
+		// Append nodes to the chain rooted at slot `layer` of map index's
+		// pLevelNodes[] array (land = 0, structs = 3; pStructHead is the
+		// macro pLevelNodes[3]). Tail position is derived from the stored
+		// head, so land and struct chains never clobber each other.
+		void AddChain(MAP_ELEMENT &mapElem, UINT32 layer, std::initializer_list<UINT16> indices)
+		{
+			LEVELNODE **ppTail = &mapElem.pLevelNodes[layer];
+			while (*ppTail != nullptr)
+			{
+				ppTail = &(*ppTail)->pNext;
+			}
 			for (UINT16 usIndex : indices)
 			{
 				m_ChainNodes.emplace_back();
 				LEVELNODE &node = m_ChainNodes.back();
 				node.usIndex = usIndex;
 				node.pNext = nullptr;
-				if (m_pChainTail == nullptr)
-				{
-					m_MapData[iMapIndex].pLandHead = &node;
-				}
-				else
-				{
-					m_pChainTail->pNext = &node;
-				}
-				m_pChainTail = &node;
+				*ppTail = &node;
+				ppTail = &node.pNext;
 			}
 		}
+
+	public:
 
 		static constexpr INT32 kCols = 16;
 		static constexpr INT32 kRows = 16;
 
 		MAP_ELEMENT *m_MapData = nullptr;
 		std::deque<LEVELNODE> m_ChainNodes;
-		LEVELNODE *m_pChainTail = nullptr;
 	};
 }
 
@@ -677,4 +693,113 @@ TEST_F(LandLayerFixture, RadiusFloorTypeBypassesFloorRangeCheck)
 
 	EXPECT_EQ(gLandFake.CountCalls("AddHead(0,6)"), 1);
 	EXPECT_EQ(gLandFake.Calls.size(), 6u); // every cell pastes
+}
+
+// ---------------------------------------------------------------------------
+// Wall-orientation family: GetWallOrientation / ContainsWallOrientation /
+// CalculateWallOrientationsAtGridNo. Tile database indices with orientations
+// installed by the tests; struct-layer chains built via AddStructChain.
+// ---------------------------------------------------------------------------
+namespace
+{
+	// Description: stamp usWallOrientation onto database tiles so the struct
+	//   chains can carry orientations.
+	// Inputs:      usIndex - tile index; ubOrientation - WallOrientationDefines value.
+	// Outputs:     none (side effect on gTileDatabase).
+	void SetTileOrientation(UINT16 usIndex, UINT16 ubOrientation)
+	{
+		gTileDatabase[usIndex].usWallOrientation = ubOrientation;
+	}
+}
+
+TEST_F(TileDatabaseFixture, GetWallOrientationReturnsStoredOrientation)
+{
+	SetTileOrientation(3, INSIDE_TOP_LEFT);
+	UINT16 usOrientation = 0xFFFF;
+	EXPECT_TRUE(GetWallOrientation(3, &usOrientation));
+	EXPECT_EQ(usOrientation, INSIDE_TOP_LEFT);
+}
+
+TEST_F(TileDatabaseFixture, GetWallOrientationRejectsSentinelAndOverflow)
+{
+	// NO_TILE and out-of-database indices fail with the 0xffff sentinel.
+	UINT16 usOrientation = 0x1234;
+	EXPECT_FALSE(GetWallOrientation(NO_TILE, &usOrientation));
+	EXPECT_EQ(usOrientation, 0xFFFF);
+	EXPECT_FALSE(GetWallOrientation(8, &usOrientation));
+	EXPECT_EQ(usOrientation, 0xFFFF);
+}
+
+TEST_F(LandLayerFixture, ContainsWallOrientationScansStructChainAndReportsLevel)
+{
+	// The uiType argument is *not* used to filter: the scan matches the
+	// orientation on any struct-layer node. Pinned here because callers rely
+	// on the type-agnostic behaviour.
+	SetTileOrientation(2, OUTSIDE_TOP_LEFT);
+	SetTileOrientation(3, INSIDE_TOP_RIGHT);
+	SetTileOrientation(5, INSIDE_BOTTOM_CORNER);
+	AddStructChain(200, { 2, 3, 5 });
+
+	UINT8 ubLevel = 0xFF;
+	EXPECT_TRUE(ContainsWallOrientation(200, kType0, INSIDE_TOP_RIGHT, &ubLevel));
+	EXPECT_EQ(ubLevel, 1); // second node in the chain
+
+	EXPECT_FALSE(ContainsWallOrientation(200, kType1, OUTSIDE_BOTTOM_CORNER, &ubLevel));
+
+	// Empty struct chain never matches.
+	ubLevel = 0xFF;
+	EXPECT_FALSE(ContainsWallOrientation(201, kType0, INSIDE_TOP_RIGHT, &ubLevel));
+}
+
+TEST_F(LandLayerFixture, CalculateWallOrientationsEmptyChainIsNoOrientation)
+{
+	EXPECT_EQ(CalculateWallOrientationsAtGridNo(210), NO_ORIENTATION);
+}
+
+TEST_F(LandLayerFixture, CalculateWallOrientationsSingleWallReturnsItsOrientation)
+{
+	SetTileOrientation(2, OUTSIDE_TOP_LEFT);
+	AddStructChain(211, { 2 });
+	EXPECT_EQ(CalculateWallOrientationsAtGridNo(211), OUTSIDE_TOP_LEFT);
+	// A lone counterpart wall is still just that orientation.
+	SetTileOrientation(3, INSIDE_TOP_RIGHT);
+	AddStructChain(212, { 3 });
+	EXPECT_EQ(CalculateWallOrientationsAtGridNo(212), INSIDE_TOP_RIGHT);
+}
+
+TEST_F(LandLayerFixture, CalculateWallOrientationsDetectsInsideBottomCorner)
+{
+	// Exterior/interior bottom-corner pairs: first wall sets the reference,
+	// its top-corner counterpart upgrades the result. Order-independent.
+	SetTileOrientation(2, INSIDE_TOP_LEFT);
+	SetTileOrientation(3, INSIDE_TOP_RIGHT);
+	AddStructChain(213, { 2, 3 });
+	EXPECT_EQ(CalculateWallOrientationsAtGridNo(213), INSIDE_BOTTOM_CORNER);
+
+	AddStructChain(214, { 3, 2 });
+	EXPECT_EQ(CalculateWallOrientationsAtGridNo(214), INSIDE_BOTTOM_CORNER);
+}
+
+TEST_F(LandLayerFixture, CalculateWallOrientationsDetectsOutsideBottomCorner)
+{
+	SetTileOrientation(2, OUTSIDE_TOP_LEFT);
+	SetTileOrientation(3, OUTSIDE_TOP_RIGHT);
+	AddStructChain(215, { 2, 3 });
+	EXPECT_EQ(CalculateWallOrientationsAtGridNo(215), OUTSIDE_BOTTOM_CORNER);
+}
+
+TEST_F(LandLayerFixture, CalculateWallOrientationsKeepsFirstForMismatchedPairs)
+{
+	// Non-counterpart second walls do not upgrade; the first orientation
+	// simply wins.
+	SetTileOrientation(2, INSIDE_TOP_LEFT);
+	SetTileOrientation(3, OUTSIDE_TOP_RIGHT);
+	AddStructChain(216, { 2, 3 });
+	EXPECT_EQ(CalculateWallOrientationsAtGridNo(216), INSIDE_TOP_LEFT);
+
+	// Inside first, outside counterpart is NOT a match (only same-class
+	// tops pair up).
+	SetTileOrientation(5, OUTSIDE_TOP_LEFT);
+	AddStructChain(217, { 2, 5 });
+	EXPECT_EQ(CalculateWallOrientationsAtGridNo(217), INSIDE_TOP_LEFT);
 }
